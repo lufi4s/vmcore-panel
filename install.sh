@@ -27,6 +27,8 @@ say()  { echo "[*] $*"; }
 ok()   { echo "[+] $*"; }
 warn() { echo "[!] $*" >&2; }
 die()  { echo "[x] $*" >&2; exit 1; }
+# do not hand the lock file descriptors to ip: SELinux confines it and logs a denial
+ip()   { command ip "$@" 8>&- 9>&-; }
 trap 'die "failed at line $LINENO. Fix the cause and run install.sh again; completed steps are kept."' ERR
 ARGS_FILE=$VMCORE/state/install.args
 UPDATE=${VMCORE_UPDATE:-0}
