@@ -14,6 +14,7 @@
 | Security and allocation (`tests/test_security.py`; virsh/nft stubbed) | A | 31/31 pass |
 | Update feature (`tests/test_update.py`; fake GitHub, stub install.sh) | A | 12/12 pass |
 | Update card and button in a headless browser | A | pass |
+| One-line install from GitHub over an existing install | B | pass; keys and admin password unchanged, 0 SELinux denials |
 | `install.sh` full run, then repeat runs | B | pass; repeat keeps keys and password; 0 SELinux denials |
 | Exposure: firewalld opens only 8443, agent on loopback, no libvirt listener | B | pass |
 | Host reboot: network, VM auto-start, isolation rules | B | pass (after fixing NAT network not starting) |
@@ -28,7 +29,7 @@ Run in progress; results are added in a follow-up commit.
 ## Never tested
 Physical KVM; AlmaLinux 8 and 10; Windows guests; VLAN; public bridge; IPv6 from outside the host; multi-node
 and `--node-only`; 1 Mbps throttle; host disk full; node disconnect during a job; resuming an interrupted install;
-the one-line install and in-panel update on an installed server.
+the in-panel update on an extra node.
 
 ## Validate a real server
 1. Install, then wait for images: `journalctl -fu vmcore-images`.
