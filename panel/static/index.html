@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VMCore</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--tx:#1c2430;--mut:#6b7686;--bd:#e2e7ee;--pri:#2563eb;--ok:#16a34a;--warn:#d97706;--err:#dc2626}
+@media(prefers-color-scheme:dark){:root{--bg:#0f141b;--card:#171e28;--tx:#e6ebf2;--mut:#8b97a8;--bd:#263040;--pri:#4c8dff}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+a{color:var(--pri);text-decoration:none;cursor:pointer}
+#login{max-width:340px;margin:12vh auto;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:28px}
+#app{display:none;min-height:100vh}
+aside{position:fixed;inset:0 auto 0 0;width:210px;background:var(--card);border-right:1px solid var(--bd);padding:18px 12px;display:flex;flex-direction:column;gap:2px}
+aside h1{font-size:17px;margin:0 8px 14px}
+aside a{display:block;padding:8px 10px;border-radius:8px;color:var(--tx)}
+aside a.on,aside a:hover{background:var(--bg)}aside a.on{font-weight:600;color:var(--pri)}
+aside .sp{flex:1}
+main{margin-left:210px;padding:24px 28px;max-width:1200px}
+h2{margin:0 0 16px;font-size:20px}h3{margin:22px 0 10px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.stat b{display:block;font-size:26px}.stat span{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--bd);vertical-align:middle}
+th{color:var(--mut);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+tr:last-child td{border-bottom:0}
+button,.btn{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:6px 12px;border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--pri)}button.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+button.danger{color:var(--err)}button.sm{padding:3px 9px;font-size:12px}
+input,select,textarea{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
+label{display:block;margin:10px 0 4px;color:var(--mut);font-size:12px}
+.pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;background:var(--bg);border:1px solid var(--bd)}
+.pill.active,.pill.running,.pill.free{color:var(--ok)}.pill.creating,.pill.reinstalling,.pill.rebooting,.pill.booting,.pill.reserved,.pill.stalled{color:var(--warn)}
+.pill.error,.pill.stopped,.pill.used,.pill.failed,.pill.unreachable,.pill.missing{color:var(--err)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row.sb{justify-content:space-between}
+.mut{color:var(--mut)}.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+#modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:9}
+#modal .box{background:var(--card);border-radius:12px;padding:22px;width:min(520px,94vw);max-height:90vh;overflow:auto}
+#toast{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:10}
+#toast div{background:var(--tx);color:var(--bg);padding:10px 14px;border-radius:8px;max-width:360px}
+#toast .e{background:var(--err);color:#fff}
+.bar{height:6px;background:var(--bg);border-radius:9px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--pri)}
+.ipgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.ipgrid div{border:1px solid var(--bd);border-radius:8px;padding:6px 8px;font-size:12px}
+.ipgrid .used{background:#dc262615}.ipgrid .reserved{background:#d9770615}.ipgrid .gateway{background:#2563eb15}
+@media(max-width:760px){aside{position:static;width:auto;flex-direction:row;flex-wrap:wrap}main{margin:0;padding:14px}}
+button:disabled{opacity:.45;cursor:default}
+</style>
+</head>
+<body>
+<div id="login">
+  <h2>VMCore</h2>
+  <form id="lf"><label>Email</label><input name="email" type="email" required autofocus>
+  <label>Password</label><input name="password" type="password" required>
+  <p><button class="pri" style="width:100%">Sign in</button></p></form>
+</div>
+<div id="app"><aside id="nav"></aside><main id="main"></main></div>
+<div id="modal"><div class="box" id="mbox"></div></div>
+<div id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

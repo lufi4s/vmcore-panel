@@ -1,0 +1,29 @@
+# Work log
+
+Test levels: **real** = real software doing the real thing; **stub** = virsh/nft replaced by stubs;
+**emulated** = no hardware KVM; **none** = written, never run. Details and results: [VALIDATION.md](VALIDATION.md).
+
+| Feature | State | Best test so far |
+|---|---|---|
+| Installer (idempotent, SELinux enforcing) | done | emulated AlmaLinux 9; 8 and 10 none |
+| One-line install (`get.sh`) | done | real git, stub install.sh |
+| Update notice + Update now | done | fake GitHub + browser; see VALIDATION.md |
+| Extra nodes (`--node-only`) | done | none |
+| Admin / customer panel, API tokens, roles, quota | done | real panel; browser on emulated host |
+| Transactional IP / resource allocation | done | real panel, stub agent backend |
+| Node-agent auth (HMAC + pinned TLS) | done | real |
+| Image discovery, checksum / signature | done | real upstream for checks; 2 images downloaded |
+| Create, cloud-init, console, snapshot, backup | done | emulated, real libvirt/QEMU |
+| Anti-spoofing, customer firewall | done | real packets on AlmaLinux 9 kernel (namespaces, not VMs) |
+| Reboot recovery | done | emulated host reboot |
+| NAT / bridge networking | done | NAT emulated; public bridge none |
+| VLAN | done | none |
+| IPv6 pools | done | allocation and packet tests |
+| Windows templates (Cloudbase-Init) | done | none |
+| Bandwidth accounting | done | emulated; 1 Mbps throttle none |
+
+## Open
+- Run `tests/real/real_e2e.py` on a physical KVM server. Required before any production use.
+- Debian has only two supported releases (12, 13), so "latest three" gives two.
+- Debian cloud images are not signed upstream: checksum only.
+- Not included: billing, live migration, floating IPs, routed IPv6 prefixes per VM, two-factor login.

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Console</title>
+<style>html,body{margin:0;height:100%;background:#111;color:#ddd;font:14px system-ui}#s{position:fixed;top:0;left:0;right:0;padding:6px 12px;background:#222}#v{position:fixed;inset:32px 0 0 0}</style></head>
+<body><div id="s">Connecting...</div><div id="v"></div>
+<script type="module">
+// Console token comes from sessionStorage (issued by POST /api/vms/<id>/console: 30s, single use, bound to this login session).
+const st = document.getElementById('s'), t = JSON.parse(sessionStorage.getItem('con') || 'null');
+sessionStorage.removeItem('con');
+if (!t) { st.textContent = 'No console session. Open the console from the server page.'; }
+else {
+  try {
+    const { default: RFB } = await import('/static/novnc/core/rfb.js');
+    const rfb = new RFB(document.getElementById('v'), (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + t.ws, { shared: true });
+    rfb.scaleViewport = true;
+    rfb.addEventListener('connect', () => st.textContent = 'Connected');
+    rfb.addEventListener('disconnect', () => st.textContent = 'Disconnected. Close this tab and open the console again.');
+  } catch (e) {
+    st.textContent = 'noVNC client library is not installed on this panel (static/novnc/). Ask your administrator.';
+  }
+}
+</script></body></html>
