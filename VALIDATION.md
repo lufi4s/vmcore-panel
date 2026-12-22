@@ -16,7 +16,7 @@
 | Update card and button in a headless browser | A | pass |
 | One-line install from GitHub over an existing install | B | pass; keys and admin password unchanged |
 | Panel shows a new commit, Update now installs it | B | pass (three updates). The lock files caused SELinux denials; fixed, last update had 0 |
-| `install.sh` full run, then repeat runs | B | pass; repeat keeps keys and password; 0 SELinux denials |
+| `install.sh` full run, then repeat runs | B | pass; repeat keeps keys and password; no SELinux denials seen then (the lock-file denials below were found later) |
 | Exposure: firewalld opens only 8443, agent on loopback, no libvirt listener | B | pass |
 | Host reboot: network, VM auto-start, isolation rules | B | pass (after fixing NAT network not starting) |
 | Anti-spoofing and customer firewall packets (real nftables, namespaces) | B | 30/30 in the last two runs; earlier runs had 2 and 4 failures, partly start-up timing |
@@ -39,7 +39,7 @@ firewall were skipped on this host (kernel).
 ## Never tested
 Physical KVM; AlmaLinux 8 and 10; Windows guests; VLAN; public bridge; IPv6 from outside the host; multi-node
 and `--node-only`; 1 Mbps throttle; host disk full; node disconnect during a job; resuming an interrupted install;
-the in-panel update on an extra node.
+the in-panel update on an extra node; the one-line install on a fresh server.
 
 ## Validate a real server
 1. Install, then wait for images: `journalctl -fu vmcore-images`.
