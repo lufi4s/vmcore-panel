@@ -27,8 +27,6 @@ say()  { echo "[*] $*"; }
 ok()   { echo "[+] $*"; }
 warn() { echo "[!] $*" >&2; }
 die()  { echo "[x] $*" >&2; exit 1; }
-# do not hand the lock file descriptors to ip: SELinux confines it and logs a denial
-ip()   { command ip "$@" 8>&- 9>&-; }
 trap 'die "failed at line $LINENO. Fix the cause and run install.sh again; completed steps are kept."' ERR
 ARGS_FILE=$VMCORE/state/install.args
 UPDATE=${VMCORE_UPDATE:-0}
@@ -403,8 +401,13 @@ main() {
   if ((CHECK)); then ok "host checks passed; nothing was changed"; return 0; fi
   if ((NODE_ONLY)); then [[ -n $PANEL_IP ]] || die "--node-only needs --panel-ip"; fi
   install -d -m 700 "$VMCORE" "$VMCORE/logs" "$VMCORE/state"
-  exec 9>"$VMCORE/state/install.lock"
-  flock -n 9 || die "another install is running"
+  # flock -o: no child inherits the lock descriptor (SELinux denies it to ip, virsh, restorecon)
+  if [[ ${VMCORE_INSTALL_LOCKED:-} != 1 ]]; then
+    local rc=0
+    VMCORE_INSTALL_LOCKED=1 flock -n -o -E 75 "$VMCORE/state/install.lock" bash "$SRC/install.sh" "${ARGS[@]}" || rc=$?
+    ((rc == 75)) && die "another install is running"
+    exit "$rc"
+  fi
   exec > >(tee -a "$VMCORE/logs/install.log") 2>&1
   if ((${#ARGS[@]})); then printf '%s\n' "${ARGS[@]}" >"$ARGS_FILE"; else : >"$ARGS_FILE"; fi
   ((UPDATE)) && SKIP_IMAGES=1

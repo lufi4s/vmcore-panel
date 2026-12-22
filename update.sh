@@ -11,8 +11,13 @@ main() {
   [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
   install -d -m 700 "$root" "$root/logs" "$root/state"
   install -d -m 755 "$state"
-  exec 8>"$root/state/update.lock"
-  flock -n 8 || { echo "another update is running" >&2; exit 1; }
+  # flock -o: no child inherits the lock descriptor
+  if [[ ${VMCORE_UPDATE_LOCKED:-} != 1 ]]; then
+    local rc=0
+    VMCORE_UPDATE_LOCKED=1 flock -n -o -E 75 "$root/state/update.lock" bash "$0" || rc=$?
+    ((rc != 75)) || echo "another update is running" >&2
+    exit "$rc"
+  fi
   rm -f "$request"
   STATUS=$state/status.json
   status running
