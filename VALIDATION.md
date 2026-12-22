@@ -14,17 +14,27 @@
 | Security and allocation (`tests/test_security.py`; virsh/nft stubbed) | A | 31/31 pass |
 | Update feature (`tests/test_update.py`; fake GitHub, stub install.sh) | A | 12/12 pass |
 | Update card and button in a headless browser | A | pass |
-| One-line install from GitHub over an existing install | B | pass; keys and admin password unchanged, 0 SELinux denials |
+| One-line install from GitHub over an existing install | B | pass; keys and admin password unchanged |
+| Panel shows a new commit, Update now installs it | B | pass (three updates). The lock files caused SELinux denials; fixed, last update had 0 |
 | `install.sh` full run, then repeat runs | B | pass; repeat keeps keys and password; 0 SELinux denials |
 | Exposure: firewalld opens only 8443, agent on loopback, no libvirt listener | B | pass |
 | Host reboot: network, VM auto-start, isolation rules | B | pass (after fixing NAT network not starting) |
 | Anti-spoofing and customer firewall packets (real nftables, namespaces) | B | 30/30 in the last two runs; earlier runs had 2 and 4 failures, partly start-up timing |
 | Browser: admin pages, forms, order page, noVNC console | B | 16/16 pass |
-| Full VM lifecycle (`tests/sandbox/libvirt_e2e.py`) | A | see below |
+| VM lifecycle (`tests/sandbox/libvirt_e2e.py`) | A | 26/26 across two runs, see below |
 | Full VM lifecycle with KVM on B | B | **not verified**: nested VM too slow or crashed the emulator |
 
 ## Lifecycle on host A
-Run in progress; results are added in a follow-up commit.
+All 26 checks passed, across two runs: 24 in the full run; the two cloud-init checks (hostname and static
+addresses, vCPU count and disk size) failed there because the test command waited for `cloud-init status --wait`
+and timed out, and passed in a second run without that wait. In that second run cloud-init still reported
+`running` (no errors) after the checks, so a fully finished first boot was **not observed**.
+
+Passed: create, panel killed mid-job and resumed, root password over SSH, gateway reachability (IPv4 and IPv6),
+VirtIO devices, live usage, console handshake and single-use token, snapshot and revert, live backup and restore,
+stop/start, suspend/unsuspend, crashed VM restarted, password reset (cloud-init and guest agent), AlmaLinux 9
+server, per-customer limit, plan change, rebuild, delete, no passwords in logs. Anti-spoofing and customer
+firewall were skipped on this host (kernel).
 
 ## Never tested
 Physical KVM; AlmaLinux 8 and 10; Windows guests; VLAN; public bridge; IPv6 from outside the host; multi-node

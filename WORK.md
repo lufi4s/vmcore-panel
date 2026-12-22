@@ -6,8 +6,8 @@ Test levels: **real** = real software doing the real thing; **stub** = virsh/nft
 | Feature | State | Best test so far |
 |---|---|---|
 | Installer (idempotent, SELinux enforcing) | done | emulated AlmaLinux 9; 8 and 10 none |
-| One-line install (`get.sh`) | done | real git, stub install.sh |
-| Update notice + Update now | done | fake GitHub + browser; see VALIDATION.md |
+| One-line install (`get.sh`) | done | emulated AlmaLinux 9, over an existing install |
+| Update notice + Update now | done | emulated AlmaLinux 9 from the real GitHub repo |
 | Extra nodes (`--node-only`) | done | none |
 | Admin / customer panel, API tokens, roles, quota | done | real panel; browser on emulated host |
 | Transactional IP / resource allocation | done | real panel, stub agent backend |

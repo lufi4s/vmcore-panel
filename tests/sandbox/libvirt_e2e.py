@@ -192,7 +192,8 @@ check("provisioning resumes after panel kill -9 and SSH-verifies the guest", sta
 print(f"     (first boot under emulation took {int(time.time() - t0)}s)", flush=True)
 info = vm(admin, vid)
 ip, ip6, uid = info["ip4"], info["ip6"], info["uuid"]
-p = ssh(ip, "hostname; ip -o addr show eth0; nproc; lsblk -bdno SIZE /dev/vda; cloud-init status --wait", timeout=600)
+# not `cloud-init status --wait`: under emulation it can outlast the ssh timeout and hide the facts
+p = ssh(ip, "hostname; ip -o addr show eth0; nproc; lsblk -bdno SIZE /dev/vda", timeout=600)
 check("cloud-init: hostname, static IPv4 and IPv6 applied", "web01" in p.stdout and ip + "/24" in p.stdout and ip6 + "/64" in p.stdout, p.stdout + p.stderr)
 check("vCPU count and grown disk match the plan", "\n2\n" in p.stdout and str(10 * 2 ** 30) in p.stdout, p.stdout)
 check("root password set at build time works over SSH", ssh(ip, "id -u", password="Guest-Passw0rd!").stdout.strip() == "0")
