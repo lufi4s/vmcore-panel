@@ -23,6 +23,15 @@ GiB = 2 ** 30
 BACKUP_TIMEOUT = 6 * 3600
 
 
+def host_addresses():
+    """The node's own addresses, so the panel never gives one of them to a VM."""
+    p = run(["ip", "-j", "addr", "show"], check=False)
+    try:
+        return [a["local"] for link in json.loads(p.stdout) for a in link.get("addr_info", []) if a.get("local")]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
 class Hypervisor:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -66,6 +75,18 @@ class Hypervisor:
                 out.append(self.load(f[:-5]))
         return out
 
+    def firewall_specs(self):
+        """All specs with their customer rules re-validated: one bad stored rule must not stop the whole node's
+        ruleset from loading. A VM whose rules are invalid keeps anti-spoofing and accepts nothing inbound."""
+        specs = self.all_specs()
+        for s in specs:
+            try:
+                s["firewall"] = clean_firewall(s["firewall"])
+            except (AgentError, AttributeError, TypeError) as e:
+                print(f"firewall: {s['id']}: invalid stored rules, inbound blocked: {e}", flush=True)
+                s["firewall"] = {"default_in": "drop", "rules": []}
+        return specs
+
     def state(self, vm_id):
         """(state, reason) from libvirt, or (None, None) if the domain is not defined."""
         p = self.virsh("domstate", "vc-" + vm_id, "--reason", check=False)
@@ -81,7 +102,7 @@ class Hypervisor:
 
     def apply_firewall(self):
         with self._fw:
-            firewall.apply(self.all_specs(), self.cfg["port"])
+            firewall.apply(self.firewall_specs(), self.cfg["port"])
 
     # ------------------------------------------------------------------ host network
     def private_bridge(self):
@@ -296,9 +317,15 @@ class Hypervisor:
     def set_firewall(self, vm_id, fw):
         with self.lock(vm_id):
             spec = self.load(vm_id)
+            old = spec["firewall"]
             spec["firewall"] = clean_firewall(fw)
             self.save(spec)
-            self.apply_firewall()
+            try:
+                self.apply_firewall()
+            except AgentError:
+                spec["firewall"] = old      # never leave rules on disk that nftables refuses
+                self.save(spec)
+                raise
             return {"ok": True}
 
     def power(self, vm_id, action):
@@ -409,7 +436,7 @@ class Hypervisor:
         return {"cpus": os.cpu_count(), "mem_total": mem, "disk_total": disk.total, "disk_free": disk.free,
                 "kvm": os.path.exists("/dev/kvm"), "libvirt": version.returncode == 0,
                 "virt_type": self.cfg["virt_type"], "bridges": self.cfg["bridges"],
-                "vlan": bool(self.cfg["vlan_parent"]), "vms": len(self.all_specs())}
+                "vlan": bool(self.cfg["vlan_parent"]), "vms": len(self.all_specs()), "addresses": host_addresses()}
 
     def vnc_socket(self, vm_id):
         self.load(vm_id)

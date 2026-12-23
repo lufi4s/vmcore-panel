@@ -30,6 +30,7 @@ CONSOLE_TTL = _f("PANEL_CONSOLE_TTL", 30)
 CONSOLE_MAX_SECS = _f("PANEL_CONSOLE_MAX_SECS", 1800)
 
 MIN_PASSWORD = 10
+NAT_BRIDGE = "vcnat0"   # the installer's private NAT bridge; public addresses cannot work on it
 PRIVATE_NET = os.environ.get("PANEL_PRIVATE_NET", "10.78.0.0/16")   # second NIC of every new VM, per node
 CUSTOMER_SNAPSHOTS = int(_f("PANEL_CUSTOMER_SNAPSHOTS", 3))
 CUSTOMER_BACKUPS = int(_f("PANEL_CUSTOMER_BACKUPS", 3))

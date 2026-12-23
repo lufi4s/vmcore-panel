@@ -138,11 +138,15 @@ def clean_firewall(fw):
             raise AgentError("invalid firewall rule")
         ports = str(r.get("ports") or "")
         if ports:
-            m = re.fullmatch(r"(\d{1,5})(?:-(\d{1,5}))?", ports)
+            m = re.fullmatch(r"([0-9]{1,5})(?:-([0-9]{1,5}))?", ports)   # \d would also take non-ASCII digits
             if proto not in ("tcp", "udp") or not m or not 1 <= int(m.group(1)) <= int(m.group(2) or m.group(1)) <= 65535:
                 raise AgentError("invalid firewall port")
         source = str(r.get("source") or "")
         if source:
+            # This text goes into the nftables script. An IPv6 zone id ("::%anything") is accepted by ipaddress
+            # and may hold newlines and braces, so allow only address characters before parsing.
+            if not re.fullmatch(r"[0-9A-Fa-f.:]{2,45}(/[0-9]{1,3})?", source):
+                raise AgentError("invalid firewall source")
             try:
                 source = str(ipaddress.ip_network(source, strict=False))
             except ValueError:

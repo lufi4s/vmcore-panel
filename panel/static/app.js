@@ -203,13 +203,13 @@ P.ippools = async arg => {
   if (arg) return ipDetail(arg);
   const [ss, ns] = await Promise.all([api('/subnets'), api('/nodes')]);
   main(title('IP Pools & Subnets', btn('add', 'Add subnet', '', 'pri')) + table(['Name', 'CIDR', 'Gateway', 'Range', 'Node', 'Bridge / VLAN', 'Used', ''],
-    ss.map(s => `<tr><td><a href="#/ippools/${s.id}">${esc(s.name)}</a></td><td class="mono">${esc(s.cidr)}</td><td class="mono">${esc(s.gateway || '-')}</td>
+    ss.map(s => `<tr><td><a href="#/ippools/${s.id}">${esc(s.name)}</a>${s.problem ? `<div style="color:var(--err)">Not used: ${esc(s.problem)}</div>` : ''}</td><td class="mono">${esc(s.cidr)}</td><td class="mono">${esc(s.gateway || '-')}</td>
     <td class="mono">${esc(s.range_start || 'auto')} - ${esc(s.range_end || 'auto')}</td><td>${esc(s.node_name || 'any')}</td><td>${esc(s.bridge || 'node default')}${s.vlan ? ' / VLAN ' + s.vlan : ''}</td><td>${s.used} / ${s.total}</td>
     <td class="row">${btn('del', 'Delete', s.id, 'sm danger')}</td></tr>`).join(''), 'No subnets yet.'));
   clicks(async (a, id) => {
     if (a === 'add') form('Add subnet / IP pool', [
       {name:'name',label:'Name',req:1,ph:'Public IPv4'},{name:'cidr',label:'Subnet (CIDR)',req:1,ph:'203.0.113.0/24'},{name:'gateway',label:'Gateway',ph:'203.0.113.1'},
-      {name:'range_start',label:'Pool start (required for IPv6)'},{name:'range_end',label:'Pool end (required for IPv6)'},
+      {name:'range_start',label:'Pool start (required for public and IPv6 pools)'},{name:'range_end',label:'Pool end (required for public and IPv6 pools)'},
       {name:'node_id',label:'Restrict to node',type:'select',options:[['','Any node'],...ns.map(n => [n.id, n.name])]},
       {name:'bridge',label:'Bridge override (optional)'},{name:'vlan',label:'VLAN tag (optional)',type:'number'},{name:'dns',label:'DNS servers (comma separated)',value:'1.1.1.1'},
       {name:'isolated',label:'Block direct VM-to-VM traffic on the bridge',type:'checkbox'}],

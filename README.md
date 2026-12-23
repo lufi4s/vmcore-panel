@@ -25,6 +25,9 @@ Every new VM has two network cards. `eth0` has its main address: from a public s
 10.78.0.0/16. Only servers of the same customer can reach each other on it. The private network does not span
 nodes, and VMs created before this feature keep one card.
 
+A public pool is only accepted with a public bridge or VLAN, a gateway, and a pool start and end. Enter only the
+addresses your provider assigned to you. The server's own addresses are never given to a VM.
+
 ## Email
 Under **Email** in the panel enter the SMTP server, address and password (for Gmail: `smtp.gmail.com`, port 587,
 an app password). The customer gets an email when a new server is ready. Passwords are never emailed.

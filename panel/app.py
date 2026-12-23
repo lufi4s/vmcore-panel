@@ -12,6 +12,7 @@ import threading
 import time
 import uuid as uuidlib
 from functools import wraps
+from urllib.parse import urlsplit
 
 from flask import Flask, g, jsonify, request, send_from_directory, session
 from flask_sock import Sock
@@ -531,6 +532,9 @@ def subnets_list():
         net, a, b = subnet_bounds(s)
         s["version"], s["total"] = net.version, min(int(b) - int(a) + 1, 10 ** 12)
         s["used"] = row("select count(*) c from ips where subnet_id=?", s["id"])["c"]
+        bridges = [n["bridge"] for n in rows("select id,bridge from nodes") if s["node_id"] in (None, n["id"])] or [""]
+        problems = [subnet_problem(s, b) for b in bridges]
+        s["problem"] = problems[0] if all(problems) else ""   # shown for pools saved before this check existed
     return jsonify(out)
 
 
@@ -569,6 +573,11 @@ def add_subnet(c, d):
     if d.get("vlan"):
         vals["vlan"] = to_int(d["vlan"], "vlan", 1, 4094)
     vals["isolated"] = 1 if d.get("isolated") else 0
+    bridges = [n["bridge"] for n in qrows(c, "select id,bridge from nodes")
+               if not vals.get("node_id") or n["id"] == vals["node_id"]] or [""]
+    problems = [subnet_problem(vals, b) for b in bridges]
+    if all(problems):   # usable on no node: refuse it now instead of building servers without a network
+        raise ApiError(problems[0])
     _, a, b = subnet_bounds({"cidr": vals["cidr"], "range_start": vals.get("range_start"),
                              "range_end": vals.get("range_end")})
     if int(b) < int(a):
@@ -653,14 +662,14 @@ def ip_unreserve(ipid):
     return jsonify(ok=True)
 
 
-def alloc_ip(c, s, vm_id):
+def alloc_ip(c, s, vm_id, exclude=()):
     """First free address of the pool. Must run inside tx()."""
     _, a, b = subnet_bounds(s)
     used = {r["ip"] for r in qrows(c, "select ip from ips where subnet_id=?", s["id"])}
     cls, n = type(a), int(a)
     while n <= int(b):
         ip = str(cls(n))
-        if ip not in used and ip != s["gateway"]:
+        if ip not in used and ip != s["gateway"] and ip not in exclude:
             c.execute("insert into ips(subnet_id,ip,vm_id) values(?,?,?)", (s["id"], ip, vm_id))
             return ip
         n += 1
@@ -834,10 +843,33 @@ def placements(d, key):
     return out
 
 
-def candidate_subnets(node_id, version, wanted=None):
+def subnet_problem(s, node_bridge):
+    """Why a pool cannot be used on a node, or "" if it can. Only public (routable) pools can have a problem."""
+    net = ipaddress.ip_network(s["cidr"])
+    if net.is_private:
+        return ""
+    if not s.get("vlan") and (s.get("bridge") or node_bridge) == config.NAT_BRIDGE:
+        return "public addresses need a public bridge (or VLAN); they do not work on the NAT bridge"
+    if net.version == 4 and not (s.get("range_start") and s.get("range_end") and s.get("gateway")):
+        return "set the gateway, pool start and pool end to the addresses your provider assigned to you"
+    return ""
+
+
+def node_addresses(node, health):
+    """Addresses that belong to the node itself and must never be given to a VM."""
+    out = set(health.get("addresses") or [])
+    try:
+        out.add(str(ipaddress.ip_address(urlsplit(node["url"]).hostname)))
+    except ValueError:
+        pass    # the agent URL uses a host name
+    return out
+
+
+def candidate_subnets(node, version, wanted=None):
     out = []
-    for s in rows("select * from subnets where node_id is null or node_id=? order by id", node_id):
-        if ipaddress.ip_network(s["cidr"]).version == version and (not wanted or s["id"] == wanted):
+    for s in rows("select * from subnets where node_id is null or node_id=? order by id", node["id"]):
+        if ipaddress.ip_network(s["cidr"]).version == version and (not wanted or s["id"] == wanted) \
+                and not subnet_problem(s, node["bridge"]):
             out.append(s)
     if version == 4 and not wanted:
         # once a public pool exists, never hand out a private (NAT) address as the VM's main address
@@ -887,8 +919,8 @@ def vms_create():
                                 (uid, owner["id"], node["id"], name, plan["id"], node["image_id"], mac, key)).lastrowid
                 got = []
                 for version, wanted in ((4, want4), (6, want6)):
-                    for s in candidate_subnets(node["id"], version, wanted):
-                        ip = alloc_ip(c, s, vid)
+                    for s in candidate_subnets(node, version, wanted):
+                        ip = alloc_ip(c, s, vid, node_addresses(node, health))
                         if ip:
                             c.execute(f"update vms set subnet{version}_id=?, ip{version}=? where id=?", (s["id"], ip, vid))
                             got.append(version)
