@@ -989,6 +989,22 @@ def vms_live(vid):
     return jsonify(agent_for(v).vm("GET", v["uuid"]))
 
 
+# range -> (seconds covered, seconds per point)
+HISTORY = {"1h": (3600, 60), "12h": (43200, 300), "24h": (86400, 600), "7d": (604800, 3600)}
+
+
+@app.get("/api/vms/<int:vid>/metrics")
+@login_required
+def vms_metrics(vid):
+    v = get_vm(vid)
+    span, step = HISTORY.get(request.args.get("range", "12h"), HISTORY["12h"])
+    end = int(time.time())
+    start = end - span
+    pts = rows("select (ts/?)*? t, avg(cpu) cpu, avg(mem) mem, avg(rx) rx, avg(tx) tx, avg(rd) rd, avg(wr) wr "
+               "from metrics where vm_id=? and ts>=? group by t order by t", step, step, v["id"], start)
+    return jsonify(start=start, end=end, step=step, ram=v["ram"] * 2 ** 20, points=pts)
+
+
 @app.post("/api/vms/<int:vid>/password")
 @login_required
 def vms_password(vid):

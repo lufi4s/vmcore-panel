@@ -24,6 +24,10 @@ Test levels: **real** = real software doing the real thing; **stub** = virsh/nft
 | Windows templates (Cloudbase-Init) | done | none |
 | Bandwidth accounting | done | emulated; 1 Mbps throttle none |
 
+Usage history (CPU, RAM, network, disk I/O): one sample a minute, kept 7 days (`PANEL_METRICS_DAYS`), graphs on the
+server page. Tested with `tests/test_metrics.py` and, on real libvirt without KVM, in the lifecycle test (37/37).
+Not yet observed over time on the KVM server.
+
 ## Open
 - `tests/real/real_e2e.py`: 43/43 on the pilot server (nested KVM, private network). Repeat on the main server with
   its public network before any production use.

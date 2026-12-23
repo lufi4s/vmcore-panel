@@ -37,6 +37,8 @@ create table if not exists jobs(id integer primary key, vm_id integer references
   kind text not null, state text default 'queued', step text, data text, attempts integer default 0,
   error text, heartbeat real default 0, created text default current_timestamp, updated text default current_timestamp);
 create table if not exists settings(key text primary key, value text);
+create table if not exists metrics(vm_id integer not null references vms(id) on delete cascade, ts integer not null,
+  cpu real, mem integer, rx real, tx real, rd real, wr real, primary key(vm_id, ts)) without rowid;
 create table if not exists audit(id integer primary key, ts text default current_timestamp, actor text, ip text,
   action text, target text, detail text);
 """

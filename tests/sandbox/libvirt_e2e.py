@@ -235,6 +235,12 @@ time.sleep(3)
 live = cust.call("GET", f"/vms/{vid}/live")[1]
 check("live CPU / RAM / network / disk usage", live.get("state") == "running" and live.get("cpu") is not None
       and live.get("mem") and live.get("netin") and live.get("disk_used"), live)
+check("counters for the usage graphs (CPU time, disk read/write)",
+      all(isinstance(live.get(k), int) for k in ("cpu_ns", "diskrd", "diskwr")), live)
+check("history has samples with CPU, network and disk rates",
+      wait(lambda: any(p["cpu"] is not None and p["rx"] is not None and p["rd"] is not None
+                       for p in cust.call("GET", f"/vms/{vid}/metrics?range=1h")[1]["points"]), 240),
+      cust.call("GET", f"/vms/{vid}/metrics?range=1h")[1])
 check("monthly traffic accumulates", wait(lambda: vm(cust, vid)["rx_total"] + vm(cust, vid)["tx_total"] > 0, 40))
 tok = cust.call("POST", f"/vms/{vid}/console")[1]
 cookie = "; ".join(f"{k}={v}" for k, v in cust.s.cookies.items())

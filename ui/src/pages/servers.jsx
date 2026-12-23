@@ -17,6 +17,7 @@ import { Cpu, Copy, HardDrive, MemoryStick, Power, RotateCw, SquareTerminal } fr
 import { api, bytes, planLabel, uniqueOS } from '../api';
 import { Page, Panel, RowMenu, Rows, Small, Status, useLoad, useUi } from '../kit';
 import { Gauge } from '../gauge';
+import { History } from '../history';
 
 const BUSY = ['creating', 'reinstalling', 'booting', 'busy', 'deleting'];
 const addresses = v => [v.ip4, v.ip6].filter(Boolean).join(', ') || '-';
@@ -231,6 +232,7 @@ export function ServerDetail({ id, me }) {
             detail={v.bandwidth_gb ? `of ${v.bandwidth_gb} GB${v.throttled ? ' (limited)' : ''}` : 'no limit'} />
         </HStack>}
       </Panel>}
+      {tab === 'overview' && <History id={id} />}
       {up && tab === 'firewall' && <>
         <Panel title="Inbound firewall" actions={<><Small label={fw.default_in === 'accept' ? 'Block everything else' : 'Allow everything else'} onClick={toggleDefault} /><Small label="Add rule" onClick={addRule} /></>}>
           <Rows data={fw.rules.map((r, row) => ({ ...r, row }))} id="row" empty="No rules" columns={[

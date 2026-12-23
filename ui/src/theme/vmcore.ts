@@ -21,6 +21,9 @@ export const vmcoreTheme = defineTheme({
     '--color-background-surface': ['#ffffff', '#1b1e22'],
     '--color-background-card': ['#ffffff', '#1b1e22'],
     '--focus-outline-color': 'var(--color-accent)',
+    // graph lines: checked for colour blindness and contrast on both surfaces
+    '--vm-series-1': ['#1d63c4', '#3987e5'],
+    '--vm-series-2': ['#d2641e', '#d95926'],
   },
   components: {
     'top-nav': {base: {backgroundColor: '#2f343b', fontVariantNumeric: 'normal'}},

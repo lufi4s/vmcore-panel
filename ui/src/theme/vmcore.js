@@ -276,7 +276,9 @@ export const vmcoreTheme = {
     "--shadow-inset-success": "inset 0px 0px 0px 2px #2f7d334D",
     "--shadow-inset-warning": "inset 0px 0px 0px 2px #f8d36a4D",
     "--shadow-inset-error": "inset 0px 0px 0px 2px #de47454D",
-    "--focus-outline-color": "var(--color-accent)"
+    "--focus-outline-color": "var(--color-accent)",
+    "--vm-series-1": "light-dark(#1d63c4, #3987e5)",
+    "--vm-series-2": "light-dark(#d2641e, #d95926)"
   },
   localTokens: {
     "--astryx-theme-neutral-color-status-fill-accent": "light-dark(#0074e2, #6d9cfe)"

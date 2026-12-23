@@ -422,6 +422,8 @@ class Hypervisor:
         if total is not None and unused is not None:
             out["mem"] = (total - unused) * 1024
         out["netin"], out["netout"] = num("net.0.rx.bytes"), num("net.0.tx.bytes")
+        # raw counters: the panel turns them into rates from its own samples, so a live view cannot disturb history
+        out["cpu_ns"], out["diskrd"], out["diskwr"] = cpu_ns, num("block.0.rd.bytes"), num("block.0.wr.bytes")
         out["disk_used"] = num("block.0.allocation")
         return out
 

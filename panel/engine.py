@@ -402,6 +402,35 @@ def refresh_images(c, node):
     return added
 
 
+_counters = {}  # vm id -> (time, cpu_ns, rx, tx, disk read, disk write) of the previous sample
+
+
+def record_sample(c, vm, s, now):
+    """One point of usage history. Rates need two samples, so the first one after a start has none."""
+    if s.get("state") != "running":
+        _counters.pop(vm["id"], None)          # a gap in the graph, not a flat line
+        return
+    cur = (now, s.get("cpu_ns"), s.get("netin"), s.get("netout"), s.get("diskrd"), s.get("diskwr"))
+    prev = _counters.get(vm["id"])
+    _counters[vm["id"]] = cur
+    gap = now - prev[0] if prev else 0
+    fresh = 0 < gap <= 5 * max(config.USAGE_EVERY, config.RECONCILE_EVERY)
+
+    def rate(i):
+        if not fresh or cur[i] is None or prev[i] is None or cur[i] < prev[i]:  # counters restart with the VM
+            return None
+        return (cur[i] - prev[i]) / gap
+
+    cpu = rate(1)
+    cpu = min(1.0, cpu / 1e9 / max(vm["cores"] or 1, 1)) if cpu is not None else s.get("cpu")  # older agents
+    c.execute("insert or replace into metrics select ?,?,?,?,?,?,?,? where exists(select 1 from vms where id=?)",
+              (vm["id"], int(now), cpu, s.get("mem"), rate(2), rate(3), rate(4), rate(5), vm["id"]))
+
+
+def prune_history(c):
+    c.execute("delete from metrics where ts<?", (int(time.time() - config.METRICS_DAYS * 86400),))
+
+
 def collect_usage(c, node, period=None):
     """Accumulate monthly traffic, apply/lift the bandwidth throttle, mark VMs that vanished from the node."""
     stats = Agent(node).call("GET", "/v1/stats")
@@ -416,6 +445,7 @@ def collect_usage(c, node, period=None):
             continue
         if vm["status"] == "missing":
             set_vm(c, vm["id"], status="active", error=None)
+        record_sample(c, vm, s, time.time())
         rx, tx_ = s.get("netin"), s.get("netout")
         total_rx, total_tx = (vm["rx_total"], vm["tx_total"]) if vm["period"] == period else (0, 0)
         if rx is not None and tx_ is not None:
@@ -460,7 +490,7 @@ def supervise_once():
 
 
 def supervisor_loop():
-    last = {"usage": 0, "images": 0}
+    last = {"usage": 0, "images": 0, "prune": 0}
     while True:
         try:
             supervise_once()
@@ -476,6 +506,13 @@ def supervisor_loop():
                             fn(c, node)
                         except AgentError:
                             pass
+                finally:
+                    c.close()
+            if time.time() - last["prune"] >= 3600:
+                last["prune"] = time.time()
+                c = connect()
+                try:
+                    prune_history(c)
                 finally:
                     c.close()
         except Exception as e:  # noqa: BLE001 - the supervisor must never die
