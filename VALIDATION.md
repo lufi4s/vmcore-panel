@@ -1,6 +1,18 @@
 # Validation report (December 2026)
 
-**Verdict: not production-ready.** The full real-server validation has not been run on KVM.
+**Verdict: passed on a pilot server, not yet proven for production.** See the KVM run below for what it covered,
+and "Never tested" for what it did not.
+
+## Real KVM run (23 December 2026)
+`tests/real/real_e2e.py` on a pilot host (AlmaLinux 10.3, SELinux enforcing, 8 vCPU / 15 GB, itself a VM, so
+**nested** KVM), private NAT network, commit `aefd6e0`: **43 checks, 0 failed.** Debian 13 and AlmaLinux 9 guests.
+
+Covered: provisioning with SSH login (first boot 30 s), cloud-init, KVM + host-passthrough + VirtIO, sVirt, IPv4 and
+MAC spoofing drop, tenant ARP takeover, customer firewall, tenant separation, usage, console, snapshot and revert,
+online backup and restore, stop/start, suspend, killed-QEMU recovery, service restart, password reset (guest agent),
+plan change, rebuild, delete, no password in logs. The test removed its own VMs, users and addresses.
+
+Not covered by it: a public IP, IPv6 spoofing, VLAN, Windows, a second node, host reboot, email.
 
 ## Test hosts
 - A: rootless sandbox on WSL2, real libvirt + QEMU (TCG, no KVM), no nftables bridge support.
@@ -29,7 +41,7 @@ The first in-panel update there failed and left the panel unreachable: `virsh` m
 the update service, and the failed run left `/etc/vmcore` at mode 700. Both fixed; the update then completed.
 Observed afterwards: panel reachable from outside, node healthy with KVM, one VM `active`, 11 Linux images present,
 private network defined. SELinux logged a few `virtqemud_t` denials in permissive mode (not blocking).
-`tests/real/real_e2e.py` has not been run there. Earlier "update passes" results below missed this because the test
+Earlier "update passes" results below missed this because the test
 install was also run from SSH.
 
 ## Private network and email (added later)
@@ -54,7 +66,7 @@ server, per-customer limit, plan change, rebuild, delete, no passwords in logs. 
 firewall were skipped on this host (kernel).
 
 ## Never tested
-Physical KVM; AlmaLinux 8 and 10; Windows guests; VLAN; public bridge; IPv6 from outside the host; multi-node
+KVM on a physical (not nested) host; AlmaLinux 8 and 10 guests; Windows guests; VLAN; public bridge; IPv6 from outside the host; multi-node
 and `--node-only`; 1 Mbps throttle; host disk full; node disconnect during a job; resuming an interrupted install;
 the in-panel update on an extra node; the one-line install on a fresh server.
 

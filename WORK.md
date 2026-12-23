@@ -13,7 +13,7 @@ Test levels: **real** = real software doing the real thing; **stub** = virsh/nft
 | Transactional IP / resource allocation | done | real panel, stub agent backend |
 | Node-agent auth (HMAC + pinned TLS) | done | real |
 | Image discovery, checksum / signature | done | real upstream for checks; 2 images downloaded |
-| Create, cloud-init, console, snapshot, backup | done | emulated, real libvirt/QEMU |
+| Create, cloud-init, console, snapshot, backup | done | nested KVM on the pilot server |
 | Anti-spoofing, customer firewall | done | real packets on AlmaLinux 9 kernel (namespaces, not VMs) |
 | Reboot recovery | done | emulated host reboot |
 | NAT / bridge networking | done | NAT emulated; public bridge none |
@@ -25,7 +25,8 @@ Test levels: **real** = real software doing the real thing; **stub** = virsh/nft
 | Bandwidth accounting | done | emulated; 1 Mbps throttle none |
 
 ## Open
-- Run `tests/real/real_e2e.py` on a physical KVM server. Required before any production use.
+- `tests/real/real_e2e.py`: 43/43 on the pilot server (nested KVM, private network). Repeat on the main server with
+  its public network before any production use.
 - Debian has only two supported releases (12, 13), so "latest three" gives two.
 - Debian cloud images are not signed upstream: checksum only.
 - Not included: billing, live migration, floating IPs, routed IPv6 prefixes per VM, two-factor login.
