@@ -1,11 +1,13 @@
 import {defineTheme} from '@astryxdesign/core/theme';
 import {neutralTheme} from '@astryxdesign/theme-neutral';
+import {icons} from './icons.jsx';
 
 /* A hosting console: charcoal top bar, white panels on a grey page, one cobalt for actions.
    Figures and commands are set in the mono face. Fonts are bundled (see main.jsx). */
 export const vmcoreTheme = defineTheme({
   name: 'vmcore',
   extends: neutralTheme,
+  icons,
   typography: {
     scale: {base: 14, ratio: 1.15},
     body: {family: 'IBM Plex Sans', fallbacks: 'system-ui, sans-serif'},

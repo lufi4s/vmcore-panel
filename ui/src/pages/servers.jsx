@@ -13,7 +13,7 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Text } from '@astryxdesign/core/Text';
-import { Cpu, Copy, HardDrive, MemoryStick, Power, RotateCw, SquareTerminal } from 'lucide-react';
+import { ArrowPathIcon, CircleStackIcon, ClipboardDocumentIcon, CommandLineIcon, CpuChipIcon, PowerIcon, Square3Stack3DIcon } from '@heroicons/react/24/outline';
 import { api, bytes, planLabel, uniqueOS } from '../api';
 import { Page, Panel, RowMenu, Rows, Small, Status, useLoad, useUi } from '../kit';
 import { Gauge } from '../gauge';
@@ -88,7 +88,7 @@ function Command({ label, value }) {
     <HStack gap={3} align="center" wrap="wrap">
       <Text type="supporting">{label}</Text>
       <Text type="code">{value}</Text>
-      <Button size="sm" variant="ghost" label="Copy" icon={<Icon icon={Copy} />}
+      <Button size="sm" variant="ghost" label="Copy" icon={<Icon icon={ClipboardDocumentIcon} />}
         onClick={() => navigator.clipboard.writeText(value).then(() => ui.toast('Copied'), () => ui.toast('Copy failed, select the text instead', 'error'))} />
     </HStack>
   );
@@ -163,10 +163,10 @@ export function ServerDetail({ id, me }) {
               <Status value={state} />
             </HStack>
             <HStack gap={1} wrap="wrap">
-              <Button variant="ghost" icon={<Icon icon={Power} />} label={off ? 'Power on' : 'Power off'} isDisabled={!up || !!v.suspended}
+              <Button variant="ghost" icon={<Icon icon={PowerIcon} />} label={off ? 'Power on' : 'Power off'} isDisabled={!up || !!v.suspended}
                 onClick={() => off ? power('start', 'Power on') : power('shutdown', 'Power off')} />
-              <Button variant="ghost" icon={<Icon icon={RotateCw} />} label="Reboot" isDisabled={!up || !!v.suspended || off} onClick={() => power('reboot', 'Reboot')} />
-              <Button variant="ghost" icon={<Icon icon={SquareTerminal} />} label="Open console" isDisabled={!up} onClick={() => openConsole(ui, id)} />
+              <Button variant="ghost" icon={<Icon icon={ArrowPathIcon} />} label="Reboot" isDisabled={!up || !!v.suspended || off} onClick={() => power('reboot', 'Reboot')} />
+              <Button variant="ghost" icon={<Icon icon={CommandLineIcon} />} label="Open console" isDisabled={!up} onClick={() => openConsole(ui, id)} />
               <DropdownMenu button={{ label: 'More actions' }} items={[
                 { label: 'Force off', isDisabled: !up || !!v.suspended, onClick: () => power('stop', 'Force off') },
                 { label: 'Reset password', isDisabled: !up, onClick: resetPassword },
@@ -185,9 +185,9 @@ export function ServerDetail({ id, me }) {
           <Divider />
           <Grid columns={{ minWidth: 260, max: 3 }} gap={4}>
             <VStack gap={2}>
-              <Spec icon={Cpu} text={`${v.cores} vCPU`} />
-              <Spec icon={MemoryStick} text={`${v.ram} MB RAM`} />
-              <Spec icon={HardDrive} text={`${v.disk} GB disk`} />
+              <Spec icon={CpuChipIcon} text={`${v.cores} vCPU`} />
+              <Spec icon={Square3Stack3DIcon} text={`${v.ram} MB RAM`} />
+              <Spec icon={CircleStackIcon} text={`${v.disk} GB disk`} />
             </VStack>
             <VStack gap={2}>
               <Text type="code">{addresses(v)}</Text>

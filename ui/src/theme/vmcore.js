@@ -7,7 +7,8 @@
  */
 
 import { neutralTheme } from '@astryxdesign/theme-neutral';
-const themeIcons = neutralTheme["icons"];
+import { icons } from './vmcore.modules/icons.jsx.js';
+const themeIcons = {...neutralTheme["icons"], ...icons};
 /**
  * vmcore theme — built by `astryx theme build`
  * Import the CSS file alongside this module:

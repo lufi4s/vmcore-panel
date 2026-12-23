@@ -7,7 +7,8 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { TopNav, TopNavHeading, TopNavItem, TopNavMenu } from '@astryxdesign/core/TopNav';
 import { Section } from '@astryxdesign/core/Section';
 import { Icon } from '@astryxdesign/core/Icon';
-import { Layers, LogOut, Mail, Package, Plus, ScrollText, Search, Server, UserCog, Users as People } from 'lucide-react';
+import { ArrowRightStartOnRectangleIcon, CubeIcon, DocumentTextIcon, EnvelopeIcon, MagnifyingGlassIcon, PlusIcon, RectangleStackIcon,
+  ServerStackIcon, UserCircleIcon, UsersIcon } from '@heroicons/react/24/outline';
 import { HStack, StackItem, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Theme } from '@astryxdesign/core/theme';
@@ -26,7 +27,7 @@ import { ServerDetail, ServerList, useCreateVm } from './pages/servers';
 const ADMIN = [['Dashboard', 'dashboard'], ['Virtual machines', 'vms'], ['Compute', [['images', 'OS templates'], ['nodes', 'Nodes']]],
   ['IP pools', 'ippools'], ['Customers', [['users', 'Users'], ['plans', 'Plans']]], ['System', [['email', 'Email'], ['audit', 'Audit log']]]];
 const CUSTOMER = [['My servers', 'vms']];
-const MENU_ICONS = { images: Layers, nodes: Server, users: People, plans: Package, email: Mail, audit: ScrollText };
+const MENU_ICONS = { images: RectangleStackIcon, nodes: ServerStackIcon, users: UsersIcon, plans: CubeIcon, email: EnvelopeIcon, audit: DocumentTextIcon };
 const ADMIN_PAGES = { dashboard: Dashboard, images: Images, nodes: Nodes, ippools: IpPools, users: Users, plans: Plans, email: Email, audit: Audit };
 
 const useRoute = () => {
@@ -99,11 +100,11 @@ function Shell({ me }) {
   const search = text => { setQuery(text); if (text && (page !== 'vms' || arg)) location.hash = '#/vms'; };
   const signOut = () => ui.run(async () => { await api('/logout', 'POST'); location.reload(); });
   const go = id => () => { location.hash = `#/${id}`; };
-  const account = <TopNavMenu label={narrow ? 'Account' : me.email} items={[{ title: 'Account', icon: <Icon icon={UserCog} />, onClick: go('account') }, { title: 'Sign out', icon: <Icon icon={LogOut} />, onClick: signOut }]} />;
+  const account = <TopNavMenu label={narrow ? 'Account' : me.email} items={[{ title: 'Account', icon: <Icon icon={UserCircleIcon} />, onClick: go('account') }, { title: 'Sign out', icon: <Icon icon={ArrowRightStartOnRectangleIcon} />, onClick: signOut }]} />;
   return (
     <AppShell contentPadding={0} height="auto" variant="wash" topNav={
       <Theme theme={vmcoreTheme} mode="dark">
-        <TopNav label="Main" heading={<TopNavHeading heading="VMCore" headingHref="#/" logo={<Icon icon={Server} />} />}
+        <TopNav label="Main" heading={<TopNavHeading heading="VMCore" headingHref="#/" logo={<Icon icon={ServerStackIcon} />} />}
           startContent={<>{nav.map(([name, to]) => Array.isArray(to)
             ? <TopNavMenu key={name} label={name} items={to.map(([id, title]) => ({ title, onClick: go(id), icon: <Icon icon={MENU_ICONS[id]} /> }))} />
             : <TopNavItem key={name} label={name} href={`#/${to}`} isSelected={page === to} />)}{narrow && account}</>}
@@ -113,9 +114,9 @@ function Shell({ me }) {
       <Section padding={3}>
         <VStack align="center">
           <HStack gap={3} align="center" width="100%" maxWidth={1240} wrap="wrap">
-            <Button variant="primary" label={admin ? 'Create VM' : 'New server'} icon={<Icon icon={Plus} />} onClick={create} />
+            <Button variant="primary" label={admin ? 'Create VM' : 'New server'} icon={<Icon icon={PlusIcon} />} onClick={create} />
             <StackItem size="fill">
-              <TextInput label="Search servers" isLabelHidden type="search" startIcon={Search} width="100%"
+              <TextInput label="Search servers" isLabelHidden type="search" startIcon={MagnifyingGlassIcon} width="100%"
                 placeholder="Search servers" value={query} onChange={search} />
             </StackItem>
             {(update?.available || update?.updating) && <Button label={update.updating ? 'Updating' : 'Update available'} href="#/dashboard" />}
