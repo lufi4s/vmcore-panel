@@ -93,7 +93,7 @@ os.makedirs(repo)
 git("init", "-qb", "main")
 release(f'echo "v1 $* update=${{VMCORE_UPDATE:-0}}" >>{T}/ran\n')
 env = dict(os.environ, VMCORE_REPO=f"file://{repo}", VMCORE_SRC=src, VMCORE_ROOT=f"{T}/root",
-           VMCORE_UPDATE_STATE=f"{T}/state", VMCORE_UPDATE_REQUEST=f"{T}/update-request")
+           VMCORE_UPDATE_STATE=f"{T}/state", VMCORE_PANEL_DATA=f"{T}/data", VMCORE_UPDATE_REQUEST=f"{T}/update-request")
 
 
 def sh(script, *a):
@@ -114,7 +114,12 @@ r = sh("get.sh", "--admin-email", "a@b.c")
 check("get.sh clones and passes options to install.sh", r.returncode == 0 and ran()[-1] == "v1 --admin-email a@b.c update=0",
       r.stderr)
 release(f'echo "v2 update=${{VMCORE_UPDATE:-0}}" >>{T}/ran\n')
+os.makedirs(f"{T}/data")
+import sqlite3  # noqa: E402
+with sqlite3.connect(f"{T}/data/panel.db") as db_:
+    db_.execute("create table marker(x)")
 r = sh("update.sh")
+check("update.sh copies the panel database first", any("panel.db" in f for _, _, f in os.walk(f"{T}/root/panel-backups")), r.stderr)
 check("update.sh pulls the new commit and runs it in update mode", r.returncode == 0 and ran()[-1] == "v2 update=1", r.stderr)
 check("update.sh removes the request and reports ok", not os.path.exists(f"{T}/update-request") and status() == "ok")
 release("exit 3\n")

@@ -702,7 +702,9 @@ def users_add():
         session_only()
     pw = check_pw(d.get("password") or genpass())
     try:
-        cur = execute("insert into users(email,name,password_hash,role,vm_limit) values(?,?,?,?,?)", email,
+        # SQLite reuses the id of a deleted row: a random epoch keeps the old user's cookie from fitting the new one
+        cur = execute("insert into users(session_epoch,email,name,password_hash,role,vm_limit) values(?,?,?,?,?,?)",
+                      secrets.randbits(40), email,
                       text(d, "name", email.split("@")[0]), generate_password_hash(pw), role,
                       to_int(d.get("vm_limit", 1), "vm_limit", 0, 10000))
     except sqlite3.IntegrityError:
@@ -843,9 +845,12 @@ def placements(d, key):
     return out
 
 
-def subnet_problem(s, node_bridge):
-    """Why a pool cannot be used on a node, or "" if it can. Only public (routable) pools can have a problem."""
+def subnet_problem(s, node_bridge, local=True):
+    """Why a pool cannot be used on a node, or "" if it can. local: the node is on the panel server itself."""
     net = ipaddress.ip_network(s["cidr"])
+    if net.is_private and s.get("bridge") == config.NAT_BRIDGE and not s.get("vlan"):
+        if node_bridge != config.NAT_BRIDGE or (not s.get("node_id") and not local):
+            return "this NAT pool belongs to the panel server only"
     if net.is_private:
         return ""
     if not s.get("vlan") and (s.get("bridge") or node_bridge) == config.NAT_BRIDGE:
@@ -869,7 +874,7 @@ def candidate_subnets(node, version, wanted=None):
     out = []
     for s in rows("select * from subnets where node_id is null or node_id=? order by id", node["id"]):
         if ipaddress.ip_network(s["cidr"]).version == version and (not wanted or s["id"] == wanted) \
-                and not subnet_problem(s, node["bridge"]):
+                and not subnet_problem(s, node["bridge"], urlsplit(node["url"]).hostname in ("127.0.0.1", "::1", "localhost")):
             out.append(s)
     if version == 4 and not wanted:
         # once a public pool exists, never hand out a private (NAT) address as the VM's main address
@@ -909,7 +914,7 @@ def vms_create():
     for node, health in nodes:
         try:
             with tx(c):  # quota + capacity + VM row + IPs + job: all or nothing
-                if not admin and row("select count(*) c from vms where user_id=?", owner["id"])["c"] >= owner["vm_limit"]:
+                if not admin and row("select count(*) c from vms where user_id=? and status != 'failed'", owner["id"])["c"] >= owner["vm_limit"]:
                     raise ApiError(f"you have reached your limit of {owner['vm_limit']} server(s)", 403)
                 engine.check_capacity(c, node, health, plan["ram"], plan["cores"], plan["disk"])
                 uid = uuidlib.uuid4().hex
@@ -965,8 +970,13 @@ def vms_suspend(vid):
     require_idle(v)
     # mark first: even if the node call fails, the customer is already locked out
     execute("update vms set suspended=? where id=?", int(on), vid)
-    agent_for(v).vm("POST", v["uuid"], "/power", {"action": "stop" if on else "start"})
     audit("vm_suspend" if on else "vm_unsuspend", vid)
+    try:
+        agent_for(v).vm("POST", v["uuid"], "/power", {"action": "stop" if on else "start"})
+    except AgentError as e:
+        if not on:
+            raise
+        raise ApiError(f"suspended, but the server is still running: {e}. Power-off is retried every minute.", 502) from None
     return jsonify(ok=True)
 
 
@@ -1029,7 +1039,7 @@ def vms_resize(vid):
         engine.check_capacity(db(), node, health, max(0, new["ram"] - old["ram"]), max(0, new["cores"] - old["cores"]),
                               max(0, new["disk"] - old["disk"]))
         engine.set_vm(db(), vid, plan_id=new["id"], needs_reboot=int((new["ram"], new["cores"]) != (old["ram"], old["cores"])))
-        jid = new_job(db(), vid, "resize", {"reboot": reboot})
+        jid = new_job(db(), vid, "resize", {"reboot": reboot, "old_plan": old["id"], "old_needs_reboot": cur["needs_reboot"]})
     start_job(jid)
     audit("vm_resize", vid, f"{old['name']} -> {new['name']}")
     return jsonify(ok=True)
@@ -1043,10 +1053,29 @@ def vms_verify(vid):
     return jsonify(ok=True)
 
 
+def force_delete(v):
+    """Drop the record of a server on a node that cannot be reached. Its addresses stay reserved, because the
+    machine may still be running: release them under IP Pools once the node is gone for good."""
+    session_only()
+    try:
+        Agent(get_node(v["node_id"])).call("GET", "/v1/health", timeout=10)
+    except AgentError:
+        pass
+    else:
+        raise ApiError("the node answers, so use the normal Delete", 409)
+    with tx(db()):
+        execute("update ips set vm_id=null, reserved=1, note=? where vm_id=?", f"held: force-deleted {v['name']}", v["id"])
+        execute("delete from vms where id=?", v["id"])
+    audit("vm_force_delete", v["id"], v["name"])
+    return jsonify(ok=True)
+
+
 @app.delete("/api/vms/<int:vid>")
 @admin_required
 def vms_delete(vid):
     v = get_vm(vid)
+    if request.args.get("force") == "1":
+        return force_delete(v)
     queue_job(vid, "delete", allowed=("active", "unreachable", "error", "failed", "missing", "deleting"),
               status="deleting")
     audit("vm_delete", vid, v["name"])
@@ -1179,6 +1208,22 @@ def jobs_rollback(jid):
 
 # ------------------------------------------------------------------------- console (short-lived, VM-scoped)
 _console, _clock = {}, threading.Lock()
+_open_consoles = []                                  # (user_id, vm_id) of every live websocket
+MAX_CONSOLES, MAX_PER_USER, MAX_PER_VM = 24, 4, 3    # each one holds a worker thread (48 in total)
+
+
+def console_slot(user_id, vm_id):
+    with _clock:
+        if len(_open_consoles) >= MAX_CONSOLES or sum(u == user_id for u, _ in _open_consoles) >= MAX_PER_USER \
+                or sum(v == vm_id for _, v in _open_consoles) >= MAX_PER_VM:
+            return False
+        _open_consoles.append((user_id, vm_id))
+        return True
+
+
+def console_release(user_id, vm_id):
+    with _clock:
+        _open_consoles.remove((user_id, vm_id))
 
 
 @app.post("/api/vms/<int:vid>/console")
@@ -1213,6 +1258,16 @@ def console_ws(ws, token):
     if not v or (u["role"] != "admin" and (v["user_id"] != u["id"] or v["suspended"])):
         ws.close(reason=1008, message="unauthorized")
         return
+    if not console_slot(u["id"], v["id"]):
+        ws.close(reason=1013, message="too many open consoles")
+        return
+    try:
+        console_relay(ws, u, v, e)
+    finally:
+        console_release(u["id"], v["id"])
+
+
+def console_relay(ws, u, v, e):
     try:
         backend, first = agent_for(v).console(v["uuid"])
     except AgentError:
@@ -1346,9 +1401,9 @@ def cli(argv):
             print(f"Admin {email} already exists (password unchanged)")
             return
         pw = check_pw(argv[2] if len(argv) > 2 else genpass())
-        c.execute("insert into users(email,name,password_hash,role) values(?,'Administrator',?,'admin') "
+        c.execute("insert into users(session_epoch,email,name,password_hash,role) values(?,?,'Administrator',?,'admin') "
                   "on conflict(email) do update set password_hash=excluded.password_hash, role='admin', active=1, "
-                  "session_epoch=session_epoch+1", (email, generate_password_hash(pw)))
+                  "session_epoch=session_epoch+1", (secrets.randbits(40), email, generate_password_hash(pw)))
         print(f"Admin: {email}\nPassword: {pw}")
     elif cmd == "register-node":  # name url key-file fingerprint bridge
         name, url, keyfile, fpr, bridge = argv[1:6]

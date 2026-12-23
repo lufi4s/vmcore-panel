@@ -24,12 +24,27 @@ main() {
   trap 'status failed' EXIT
   exec > >(tee -a "$root/logs/update.log") 2>&1
   echo "=== update started $(date '+%F %T')"
+  backup_database "$root"
   git -C "$src" fetch -q --depth 1 origin main
   git -C "$src" reset -q --hard FETCH_HEAD
   VMCORE_UPDATE=1 bash "$src/install.sh" </dev/null
   trap - EXIT
   status ok
   echo "=== update finished $(date '+%F %T')"
+}
+
+# a copy of the panel database and its key before the new code touches it; the last five are kept
+backup_database() {
+  local data=${VMCORE_PANEL_DATA:-/var/lib/vmcore/panel} dest=$1/panel-backups
+  [[ -f $data/panel.db ]] || return 0
+  dest=$dest/$(date +%Y%m%d-%H%M%S)-$$
+  install -d -m 700 "$1/panel-backups" "$dest"
+  python3 -c 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close()' \
+    "$data/panel.db" "$dest/panel.db"
+  chmod 600 "$dest/panel.db"
+  [[ ! -f $data/.enc_key ]] || install -m 600 "$data/.enc_key" "$dest/.enc_key"
+  # shellcheck disable=SC2012
+  ls -1d "$1"/panel-backups/* | head -n -5 | xargs -r rm -rf --
 }
 
 status() {

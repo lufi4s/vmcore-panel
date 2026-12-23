@@ -238,6 +238,12 @@ class Hypervisor:
     def disk_info(self, path):
         return json.loads(run(["qemu-img", "info", "--output=json", "-U", path]).stdout)
 
+    def require_space(self, folder, need_bytes):
+        """Snapshots and backups are not part of a plan: never let them fill the disk other VMs write to."""
+        free = shutil.disk_usage(folder).free
+        if free - need_bytes < self.cfg["disk_reserve_gb"] * GiB:
+            raise AgentError("not enough free disk space on the node for this operation", 409)
+
     def copy_disk(self, src, dst, size_gb, compress=False):
         """Standalone qcow2 copy (no backing file), grown to size_gb, moved into place atomically."""
         tmp = dst + ".tmp"
@@ -462,6 +468,7 @@ class Hypervisor:
             dom = "vc-" + vm_id
             if op == "create":
                 if not exists:
+                    self.require_space(self.cfg["vm_dir"], 0)
                     self.virsh("snapshot-create-as", dom, name, "--atomic", timeout=BACKUP_TIMEOUT)
             elif op == "revert":
                 if not exists:
@@ -496,6 +503,7 @@ class Hypervisor:
             if os.path.exists(dst):
                 return {"ok": True}
             os.makedirs(os.path.dirname(dst), mode=0o711, exist_ok=True)
+            self.require_space(os.path.dirname(dst), self.disk_info(self.path(vm_id, ".qcow2")).get("actual-size", 0))
             if not self.is_active(vm_id):
                 self.copy_disk(self.path(vm_id, ".qcow2"), dst, 0, compress=True)
                 return {"ok": True}

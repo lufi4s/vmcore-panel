@@ -16,7 +16,7 @@ DEFAULTS = {
     "image_dir": "/root/vmcore/images", "windows_dir": "/root/vmcore/windows",
     "virsh_uri": "qemu:///system", "virt_type": "kvm", "bridges": [], "vlan_parent": "",
     "nat_bridge": "vcnat0", "nat_network": "vmcore-nat",
-    "private_bridge": "vcpriv0", "private_network": "vmcore-private",
+    "disk_reserve_gb": 10, "private_bridge": "vcpriv0", "private_network": "vmcore-private",
 }
 
 

@@ -283,6 +283,20 @@ def rollback_create(x, msg):
         audit(x.c, "engine", "rolled_back", vm["id"], msg)
 
 
+def restore_plan(x, old, msg):
+    """A failed plan change must not leave the panel claiming the new plan."""
+    new_disk = x.vm["disk"]
+    set_vm(x.c, x.vm["id"], plan_id=old["old_plan"], needs_reboot=old.get("old_needs_reboot", 0))
+    x.reload()
+    try:
+        x.vmcall("PUT", body={"spec": spec_for(x.c, x.vm), "password": None})
+    except AgentError as e:
+        audit(x.c, "engine", "plan_restore_error", x.vm["id"], str(e))
+    if new_disk != x.vm["disk"]:
+        msg = f"plan change failed and was undone; the disk may already be {new_disk} GB, change the plan again: {msg}"
+    return msg[:500]
+
+
 def fail(x, err):
     msg = str(err)[:500]
     audit(x.c, "engine", "job_failed", x.vm["id"], f"{x.job['kind']}/{x.job['step']}: {msg}")
@@ -290,6 +304,9 @@ def fail(x, err):
         x.state("rollback_pending", msg)
         x.reload()
         return rollback_create(x, msg)
+    old = x.data() if x.job["kind"] == "resize" else {}
+    if old.get("old_plan"):
+        msg = restore_plan(x, old, msg)
     status = "active" if x.job["kind"] in SIDE_JOBS else "error"
     set_vm(x.c, x.vm["id"], status=status, error=msg)
     x.wipe()
@@ -407,6 +424,10 @@ def collect_usage(c, node, period=None):
             total_tx += tx_ - vm["tx_last"] if tx_ >= vm["tx_last"] else tx_
         else:
             rx, tx_ = 0, 0
+        if vm["suspended"] and s.get("state") == "running" and not active_job(c, vm["id"]):
+            # the power-off failed when the admin suspended it: enforce it now
+            Agent(node).vm("POST", vm["uuid"], "/power", {"action": "stop"})
+            audit(c, "reconcile", "suspend_enforced", vm["id"], vm["name"])
         over = bool(vm["bandwidth_gb"]) and total_rx + total_tx > vm["bandwidth_gb"] * 10 ** 9
         set_vm(c, vm["id"], rx_total=total_rx, tx_total=total_tx, rx_last=rx, tx_last=tx_, period=period)
         if over != bool(vm["throttled"]):

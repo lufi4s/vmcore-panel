@@ -316,7 +316,7 @@ async function vmDetail(id) {
     <div class="card"><h3 style="margin-top:0">Power and access</h3><div class="row">
       ${['start', 'shutdown', 'reboot', 'stop'].map(a => btn(a, a[0].toUpperCase() + a.slice(1), '', '', !up || v.suspended)).join('')}
       ${btn('con', 'Console', '', '', !up)}${btn('pw', 'Reset password', '', '', !up)}${btn('re', 'Rebuild', '', '', !(up || v.status === 'error'))}
-      ${isAdmin() ? btn('sus', v.suspended ? 'Unsuspend' : 'Suspend', '', '') + btn('rs', 'Change plan', '', '', !up) + btn('vf', 'Re-verify', '', '', !up) + btn('del', 'Delete', '', 'danger') : ''}</div>
+      ${isAdmin() ? btn('sus', v.suspended ? 'Unsuspend' : 'Suspend', '', '') + btn('rs', 'Change plan', '', '', !up) + btn('vf', 'Re-verify', '', '', !up) + btn('del', 'Delete', '', 'danger') + (['deleting', 'error', 'unreachable', 'missing'].includes(v.status) ? btn('force', 'Force delete (node lost)', '', 'danger') : '') : ''}</div>
       ${v.needs_reboot ? '<p class="mut">New CPU/RAM values apply after a full stop and start.</p>' : ''}
       ${isAdmin() && v.job ? `<p class="mut">Last job: ${esc(v.job.kind)} / ${esc(v.job.step)} / ${esc(v.job.state)} ${esc(v.job.error || '')} ${['stalled','failed_verify'].includes(v.job.state) ? btn('jretry', 'Retry', v.job.id) + (v.job.kind === 'create' ? btn('jroll', 'Roll back', v.job.id) : '') : ''}</p>` : ''}</div>
     ${up ? `<div class="card"><h3 style="margin-top:0">Firewall (inbound)</h3><p>Default: <b>${esc(fw.default_in)}</b> ${btn('fwdef', fw.default_in === 'accept' ? 'Block everything else' : 'Allow everything else')} ${btn('fwadd', 'Add rule')}</p>
@@ -336,6 +336,7 @@ async function vmDetail(id) {
     if (a === 'rs') { const ps = await api('/plans'); form('Change plan (disk can only grow)', [{name:'plan_id',label:'New plan',type:'select',options:ps.map(p => [p.id, planLabel(p)])},{name:'reboot',label:'Power cycle now to apply CPU/RAM',type:'checkbox'}],
       async d => { await api(`/vms/${id}/resize`, 'POST', d); closeModal(); again(); }, 'Apply'); }
     if (a === 'vf') await call('/verify', 'POST');
+    if (a === 'force' && confirm('Only for a node that is gone. The record is removed; the disk on the node is NOT deleted and its IP stays reserved. Continue?')) { await api(`/vms/${id}?force=1`, 'DELETE'); location.hash = '#/vms'; }
     if (a === 'del' && confirm('Delete this server, its disk and its backups permanently?')) { await api(`/vms/${id}`, 'DELETE'); location.hash = '#/vms'; }
     if (a === 'jretry' || a === 'jroll') { await api(`/jobs/${arg}/${a === 'jretry' ? 'retry' : 'rollback'}`, 'POST'); await again(); }
     if (a === 'fwdef') { const next = fw.default_in === 'accept' ? 'drop' : 'accept'; if (next === 'drop' && !confirm('Only traffic allowed by your rules will reach the server (including SSH). Continue?')) return; await call('/firewall', 'PUT', {default_in: next, rules: fw.rules}); }

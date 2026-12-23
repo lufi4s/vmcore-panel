@@ -67,6 +67,7 @@ for d in ("state", "vms", "backups", "panel", "ssh"):
     shutil.rmtree(f"{W}/{d}", ignore_errors=True)
     os.makedirs(f"{W}/{d}")
 sh(["ip", "link", "add", "br0", "type", "bridge"])
+sh(["ip", "link", "add", "vcpriv0", "type", "bridge"]); sh(["ip", "link", "set", "vcpriv0", "up"])  # second NIC
 sh(["ip", "addr", "add", "10.77.0.1/24", "dev", "br0"])
 sh(["ip", "-6", "addr", "add", "fd00:77::1/64", "dev", "br0", "nodad"])
 sh(["ip", "link", "set", "br0", "up"])
