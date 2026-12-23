@@ -129,8 +129,7 @@ network() {
     BRIDGE=$NAT_BRIDGE
     if ! virsh -c qemu:///system net-info "$NAT_NET" >/dev/null 2>&1; then
       [[ -z $(ip -4 route show "$NAT_PREFIX.0/24") ]] || die "$NAT_PREFIX.0/24 is already routed on this host; pass --bridge"
-      local xml
-      xml=$(mktemp)
+      local xml=$ETC/$NAT_NET.xml
       cat >"$xml" <<XML
 <network><name>$NAT_NET</name><forward mode='nat'/><bridge name='$NAT_BRIDGE' stp='off'/>
 <ip address='$NAT_PREFIX.1' netmask='255.255.255.0'/></network>
@@ -154,8 +153,7 @@ XML
 # isolated bridge for the VMs' second interface: no uplink, no host address
 private_network() {
   if ! virsh -c qemu:///system net-info "$PRIV_NET" >/dev/null 2>&1; then
-    local xml
-    xml=$(mktemp)
+    local xml=$ETC/$PRIV_NET.xml
     echo "<network><name>$PRIV_NET</name><bridge name='$PRIV_BRIDGE' stp='off'/></network>" >"$xml"
     virsh -c qemu:///system net-define "$xml"
     rm -f "$xml"
@@ -172,7 +170,9 @@ private_network() {
 app_files() {
   say "installing application to $APP"
   install -d -m 755 "$APP"
-  install -d -m 700 "$ETC" "$VMCORE" "$VMCORE"/{images,windows,downloads,logs,state}
+  # 711, not 700: the panel user must keep reading its TLS key in $ETC/panel-tls, also if a later step fails
+  install -d -m 711 "$ETC"
+  install -d -m 700 "$VMCORE" "$VMCORE"/{images,windows,downloads,logs,state}
   install -d -m 755 "$DATA"
   install -d -m 700 "$DATA/state"
   install -d -m 711 /var/lib/libvirt/images/vmcore /var/lib/libvirt/images/vmcore-backups
