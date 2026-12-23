@@ -136,37 +136,48 @@ export function useLoad(load, deps = [], every) {
   return { data: state.data, error: state.error, reload };
 }
 
-export function Page({ title, actions, status, load, children }) {
+/* The white panel with the page title, its counts and its actions. A list lives inside it;
+   a "bare" page puts its own panels underneath. */
+export function Page({ title, actions, status, summary, load, bare, children }) {
+  const ready = !load || load.data !== undefined;
+  const waiting = load && load.data === undefined && !load.error;
   return (
-    <VStack gap={5}>
-      <HStack justify="between" align="start" gap={3} wrap="wrap">
-        <VStack gap={1}><Heading level={1}>{title}</Heading>{status}</VStack>
-        <HStack gap={2} wrap="wrap">{actions}</HStack>
-      </HStack>
+    <VStack gap={4}>
       {load?.error && <Banner status="error" title={load.error.message} />}
-      {(!load || load.data !== undefined) && children}
-      {load && load.data === undefined && !load.error && <Text color="secondary">Loading...</Text>}
+      <Card padding={4}>
+        <VStack gap={4}>
+          <HStack justify="between" align="center" gap={3} wrap="wrap">
+            <HStack gap={5} align="center" wrap="wrap"><Heading level={1}>{title}</Heading>{status}</HStack>
+            <HStack gap={2} wrap="wrap">{actions}</HStack>
+          </HStack>
+          {ready && summary}
+          {!bare && ready && children}
+          {waiting && <Text color="secondary">Loading...</Text>}
+        </VStack>
+      </Card>
+      {bare && ready && children}
     </VStack>
   );
 }
 
-/* A page section: heading and rule, no box around it. */
 export function Panel({ title, actions, children }) {
   return (
-    <VStack gap={3}>
-      <HStack justify="between" align="end" gap={2} wrap="wrap">
-        <Heading level={3}>{title}</Heading>
-        <HStack gap={2} wrap="wrap">{actions}</HStack>
-      </HStack>
-      <Divider />
-      {children}
-    </VStack>
+    <Card padding={4}>
+      <VStack gap={3}>
+        <HStack justify="between" align="end" gap={2} wrap="wrap">
+          <Heading level={3}>{title}</Heading>
+          <HStack gap={2} wrap="wrap">{actions}</HStack>
+        </HStack>
+        <Divider />
+        {children}
+      </VStack>
+    </Card>
   );
 }
 
 /* Narrowest a column may get. Its share of the width equals this floor, so the table only scrolls
    when the floors together really do not fit. */
-const FLOOR = { Name: 130, Server: 180, Email: 200, Owner: 200, 'IP address': 140, Source: 140, Detail: 180, 'Time (UTC)': 160, Agent: 190, Range: 200, '': 64 };
+const FLOOR = { Status: 120, Name: 130, Server: 180, Email: 200, Owner: 200, 'IP address': 140, Source: 140, Detail: 180, 'Time (UTC)': 160, Agent: 190, Range: 200, '': 64 };
 
 /* columns: [header, render(row), minimum width?] */
 export function Rows({ data, columns, empty, id = 'id' }) {

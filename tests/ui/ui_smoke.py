@@ -38,7 +38,7 @@ with sync_playwright() as p:
         pg.get_by_label("Email").fill(email)
         pg.get_by_label("Password").fill(pw)
         pg.get_by_role("button", name="Sign in").click()
-        pg.get_by_role("link", name="Account").first.wait_for()
+        pg.get_by_role("heading", level=1).wait_for()
 
     def heading(pg, text):
         pg.get_by_role("heading", level=1, name=text).wait_for()
@@ -92,7 +92,7 @@ with sync_playwright() as p:
           and box.get_by_label("Hostname").count() == 1 and box.get_by_label("Root / Administrator password").count() == 1,
           (options, plans))
     cust.screenshot(path=f"{SHOTS}/customer-order.png")
-    check("customer menu has no admin pages", cust.get_by_role("link", name="Nodes").count() == 0)
+    check("customer menu has no admin pages", cust.get_by_role("button", name="Compute").count() == 0 and cust.get_by_role("link", name="Nodes").count() == 0)
 
     page.goto(f"{URL}/#/vms")
     heading(page, "Virtual machines")

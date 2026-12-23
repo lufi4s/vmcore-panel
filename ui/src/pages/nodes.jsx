@@ -31,7 +31,7 @@ function SyncProgress({ s }) {
         {!!s.total && <ProgressBar label={`Total: ${s.done} of ${s.total} images done`} value={s.done} max={s.total} />}
       </> : <Text>{`Finished: ${Object.keys(results).length - failed.length} of ${s.total || 0} images ready.`}</Text>}
       {(s.keys || []).length
-        ? <Rows data={s.keys.map(key => ({ key }))} id="key" empty="No images." columns={[
+        ? <Rows data={s.keys.map(key => ({ key }))} id="key" empty="No images" columns={[
             [`OS image (${s.total} total)`, r => <Text>{osName(r.key)}</Text>], ['Status', r => status(r.key)]]} />
         : failed.map(([k, r]) => <Banner key={k} status="error" title={`${k}: ${r}`} />)}
     </VStack>
@@ -77,10 +77,10 @@ export function Nodes() {
     setStarted(s => ({ ...s, [n.id]: (s[n.id] || 0) + 1 }));
   });
   return (
-    <Page title="Nodes" load={load} actions={<Button label="Add node" variant="primary" onClick={add} />}>
+    <Page title="Nodes" bare load={load} actions={<Button label="Add node" variant="primary" onClick={add} />}>
       {nodes.map(n => <NodeSync key={n.id} node={n} started={started[n.id]} />)}
       <Panel title="Compute nodes">
-        <Rows data={nodes} empty="No nodes yet." columns={[
+        <Rows data={nodes} empty="No nodes yet" columns={[
           ['Name', n => <Text>{n.name}</Text>], ['Agent', n => <Text type="code">{n.url}</Text>], ['Bridge', n => <Text>{n.bridge}</Text>],
           ['Status', n => <Status value={n.enabled ? 'enabled' : 'disabled'} />],
           ['', n => <Actions>

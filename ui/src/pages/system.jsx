@@ -30,7 +30,7 @@ export function Audit() {
   const rows = (load.data || []).map((r, i) => ({ ...r, row: i }));
   return (
     <Page title="Audit log" load={load}>
-      <Rows data={rows} id="row" empty="Empty." columns={[['Time (UTC)', 'ts'], ['Actor', 'actor'], ['From', 'ip'], ['Action', 'action'], ['Target', 'target'], ['Detail', 'detail']]
+      <Rows data={rows} id="row" empty="Empty" columns={[['Time (UTC)', 'ts'], ['Actor', 'actor'], ['From', 'ip'], ['Action', 'action'], ['Target', 'target'], ['Detail', 'detail']]
         .map(([header, key]) => [header, r => <Text wordBreak="break-word">{String(r[key] ?? '')}</Text>])} />
     </Page>
   );
@@ -45,12 +45,12 @@ export function Account({ me }) {
   const create = () => ui.form({ title: 'Create API token', button: 'Create', fields: [{ name: 'name', label: 'Name', value: 'api' }],
     submit: async d => { const r = await api('/tokens', 'POST', d); ui.secret('API token', [r.token]); load.reload(); } });
   return (
-    <Page title="Account">
+    <Page title="Account" bare>
       <Panel title="Profile" actions={<Button size="sm" label="Change password" onClick={password} />}>
         <VStack gap={1}><Text weight="semibold">{me.name}</Text><Text color="secondary">{me.email}</Text></VStack>
       </Panel>
       <Panel title="API tokens" actions={<Button size="sm" label="Create token" onClick={create} />}>
-        <Rows data={load.data || []} empty="No API tokens." columns={[
+        <Rows data={load.data || []} empty="No API tokens" columns={[
           ['Name', t => <Text>{t.name}</Text>], ['Created', t => <Text>{t.created}</Text>], ['Last used', t => <Text>{t.last_used || 'never'}</Text>],
           ['', t => <RowMenu items={[['Revoke', () => ui.run(async () => {
             if (await ui.confirm('Revoke token?', t.name, 'Revoke')) { await api(`/tokens/${t.id}`, 'DELETE'); load.reload(); }

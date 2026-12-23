@@ -92,9 +92,9 @@ export const vmcoreTheme = {
     "--_astryx-pre-tempo-duration-slow": "700ms",
     "--_astryx-pre-tempo-duration-slow-max": "935ms",
     "--_astryx-motion-tempo": "1",
-    "--font-family-body": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
-    "--font-family-heading": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
-    "--font-family-code": "ui-monospace, \"SF Mono\", Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+    "--font-family-body": "\"IBM Plex Sans\", system-ui, sans-serif",
+    "--font-family-heading": "\"IBM Plex Sans\", system-ui, sans-serif",
+    "--font-family-code": "\"IBM Plex Mono\", ui-monospace, monospace",
     "--color-syntax-keyword": "light-dark(#6b187c, #efa8ff)",
     "--color-syntax-string": "light-dark(#0b5615, #a4d6a3)",
     "--color-syntax-comment": "light-dark(#525252, #b9b9b9)",
@@ -170,14 +170,14 @@ export const vmcoreTheme = {
     "--color-data-gray-3": "light-dark(#919191, #919191)",
     "--color-data-gray-4": "light-dark(#6a6a6a, #6a6a6a)",
     "--color-data-gray-5": "light-dark(#474747, #474747)",
-    "--color-background-surface": "light-dark(#ffffff, #161a20)",
-    "--color-background-body": "light-dark(#f4f5f7, #0f1216)",
-    "--color-background-card": "light-dark(#ffffff, #1b1b1b)",
+    "--color-background-surface": "light-dark(#ffffff, #1b1e22)",
+    "--color-background-body": "light-dark(#f4f5f6, #131518)",
+    "--color-background-card": "light-dark(#ffffff, #1b1e22)",
     "--color-background-popover": "light-dark(#ffffff, #1b1b1b)",
     "--color-background-muted": "light-dark(#f1f1f1, #1b1b1b)",
     "--color-background-inverted": "light-dark(#1b1b1b, #ffffff)",
     "--color-background-error-inverted": "light-dark(#af1320, #be4e49)",
-    "--color-accent": "light-dark(#1757c2, #5b9bff)",
+    "--color-accent": "light-dark(#1d63c4, #6aa6f8)",
     "--color-accent-muted": "light-dark(#0000000e, #ffffff0c)",
     "--color-neutral": "light-dark(#0000000F, #ffffff1A)",
     "--color-overlay": "light-dark(#00000080, #000000CC)",
@@ -186,7 +186,7 @@ export const vmcoreTheme = {
     "--color-text-primary": "light-dark(#000000, #ffffff)",
     "--color-text-secondary": "light-dark(#474747, #9e9e9e)",
     "--color-text-disabled": "light-dark(#919191, #525252)",
-    "--color-text-accent": "light-dark(#1757c2, #7fb0ff)",
+    "--color-text-accent": "light-dark(#1d63c4, #86b7fa)",
     "--color-on-dark": "#ffffff",
     "--color-on-light": "#111111",
     "--color-on-accent": "light-dark(#ffffff, #08111f)",
@@ -262,10 +262,10 @@ export const vmcoreTheme = {
     "--color-icon-gray": "light-dark(#474747, #9e9e9e)",
     "--color-text-gray": "light-dark(#1b1b1b, #d4d4d4)",
     "--radius-none": "0px",
-    "--radius-inner": "3px",
-    "--radius-element": "6px",
-    "--radius-container": "9px",
-    "--radius-page": "21px",
+    "--radius-inner": "2px",
+    "--radius-element": "4px",
+    "--radius-container": "6px",
+    "--radius-page": "14px",
     "--radius-chat": "28px",
     "--radius-full": "9999px",
     "--shadow-low": "0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 25%)), 0 4px 8px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 40%)), inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 8%))",
@@ -530,21 +530,28 @@ export const vmcoreTheme = {
         "padding": "var(--spacing-3)"
       }
     },
+    "top-nav": {
+      "base": {
+        "backgroundColor": "#2f343b",
+        "fontVariantNumeric": "normal"
+      }
+    },
     "table-header-cell": {
       "base": {
         "fontWeight": "var(--font-weight-medium)",
         "color": "var(--color-text-secondary)",
-        "fontSize": "var(--font-size-sm)"
+        "fontSize": "var(--font-size-sm)",
+        "backgroundColor": "var(--color-background-body)"
       }
     },
-    "side-nav": {
+    "table-cell": {
       "base": {
-        "backgroundColor": "var(--color-background-surface)"
+        "fontVariantNumeric": "tabular-nums"
       }
     },
-    "side-nav-item": {
-      "selected": {
-        "boxShadow": "inset 3px 0 0 var(--color-accent)"
+    "icon": {
+      "base": {
+        "strokeWidth": "1.5"
       }
     }
   },
@@ -598,17 +605,20 @@ export const vmcoreTheme = {
         "ratio": 1.15
       },
       "body": {
-        "family": "system-ui",
-        "fallbacks": "-apple-system, \"Segoe UI\", Roboto, sans-serif"
+        "family": "IBM Plex Sans",
+        "fallbacks": "system-ui, sans-serif"
       },
-      "heading": {},
+      "heading": {
+        "family": "IBM Plex Sans",
+        "fallbacks": "system-ui, sans-serif"
+      },
       "code": {
-        "family": "ui-monospace",
-        "fallbacks": "\"SF Mono\", Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace"
+        "family": "IBM Plex Mono",
+        "fallbacks": "ui-monospace, monospace"
       }
     },
     "radius": {
-      "base": 3,
+      "base": 2,
       "multiplier": 1
     },
     "motion": {

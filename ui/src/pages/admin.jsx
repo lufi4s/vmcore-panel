@@ -20,7 +20,7 @@ export function Plans() {
     submit: async d => { await api(p ? `/plans/${p.id}` : '/plans', p ? 'PUT' : 'POST', d); ui.close(); load.reload(); } });
   return (
     <Page title="Plans" load={load} actions={<Button label="Create plan" variant="primary" onClick={() => edit()} />}>
-      <Rows data={load.data || []} empty="No plans yet." columns={[
+      <Rows data={load.data || []} empty="No plans yet" columns={[
         ['Name', p => <Text>{p.name}</Text>], ['vCPU', p => <Text>{p.cores}</Text>], ['RAM', p => <Text>{p.ram} MB</Text>], ['Disk', p => <Text>{p.disk} GB</Text>],
         ['Speed', p => <Text>{p.net_mbps ? `${p.net_mbps} Mbps` : 'Unlimited'}</Text>],
         ['Traffic', p => <Text>{p.bandwidth_gb ? `${p.bandwidth_gb} GB` : 'Unlimited'}</Text>], ['Public', p => <Text>{p.public ? 'Yes' : 'No'}</Text>],
@@ -42,7 +42,7 @@ export function Users() {
     submit: async d => { const r = await api('/users', 'POST', d); ui.secret('User created', [`Email: ${d.email}`, `Password: ${r.password}`]); load.reload(); } });
   return (
     <Page title="Users" load={load} actions={<Button label="Add user" variant="primary" onClick={add} />}>
-      <Rows data={load.data || []} empty="No users." columns={[
+      <Rows data={load.data || []} empty="No users" columns={[
         ['Name', u => <Text>{u.name}</Text>], ['Email', u => <Text>{u.email}</Text>], ['Role', u => <Text>{cap(u.role)}</Text>],
         ['Servers / limit', u => <Text>{u.vms} / {u.role === 'admin' ? '-' : u.vm_limit}</Text>],
         ['Status', u => u.active ? <Status value="enabled" label="Active" /> : <Status value="disabled" />],
@@ -79,7 +79,7 @@ function PoolList() {
   return (
     <Page title="IP pools" load={load} actions={<Button label="Add subnet" variant="primary" onClick={add} />}>
       {subnets.filter(s => s.problem).map(s => <Banner key={s.id} status="error" title={`${s.name} is not used: ${s.problem}`} />)}
-      <Rows data={subnets} empty="No subnets yet." columns={[
+      <Rows data={subnets} empty="No subnets yet" columns={[
         ['Name', s => <Link href={`#/ippools/${s.id}`} weight="semibold" hasUnderline>{s.name}</Link>], ['CIDR', s => <Text type="code">{s.cidr}</Text>],
         ['Gateway', s => <Text type="code">{s.gateway || '-'}</Text>], ['Range', s => <Text type="code">{s.range_start || 'auto'} - {s.range_end || 'auto'}</Text>],
         ['Node', s => <Text>{s.node_name || 'any'}</Text>], ['Bridge / VLAN', s => <Text>{s.bridge || 'node default'}{s.vlan ? ` / VLAN ${s.vlan}` : ''}</Text>],
@@ -104,7 +104,7 @@ function PoolAddresses({ sid }) {
   return (
     <Page title={s ? `${s.name} ${s.cidr}` : 'IP pool'} load={load} actions={<><Button label="Back" href="#/ippools" /><Button label="Reserve IP" variant="primary" onClick={reserve} /></>}>
       {r && <VStack gap={3}>
-        <Rows data={r.ips} id="ip" empty="No addresses." columns={[
+        <Rows data={r.ips} id="ip" empty="No addresses" columns={[
           ['Address', i => <Text type="code">{i.ip}</Text>], ['Status', i => <Status value={i.status} />],
           ['Used by', i => <Text>{i.status === 'used' ? i.vm_name || 'VM' : i.note || ''}</Text>],
           ['', i => i.status === 'reserved' ? <RowMenu items={[['Release', () => ui.run(async () => { await api(`/ips/${i.ip_id}`, 'DELETE'); load.reload(); })]]} /> : null]]} />

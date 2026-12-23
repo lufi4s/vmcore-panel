@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Link } from '@astryxdesign/core/Link';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
@@ -12,6 +13,7 @@ export function Dashboard() {
   const ui = useUi();
   const load = useLoad(async () => { const [d, u, vms] = await Promise.all([api('/dashboard'), api('/update'), api('/vms')]); return { d, u, vms }; });
   const { d, u, vms = [] } = load.data || {};
+  const pending = vms.filter(v => ['creating', 'reinstalling', 'booting', 'busy', 'deleting'].includes(v.status));
   const broken = vms.filter(v => ['error', 'failed', 'unreachable', 'missing'].includes(v.status));
   useEffect(() => {                                       // the panel restarts while it updates: wait, then reload
     if (!u?.updating) return undefined;
@@ -24,19 +26,25 @@ export function Dashboard() {
     await api('/update', 'POST'); load.reload();
   });
   return (
-    <Page title="Dashboard" load={load}>
+    <Page title="Dashboard" bare load={load} summary={d && <Grid columns={{ minWidth: 160, max: 4 }} gap={4}>
+      {[['Virtual machines', d.vms, '#/vms'], ['Customers', d.customers, '#/users'], ['IPs in use', d.ips_used, '#/ippools'],
+        ['Jobs needing attention', d.stalled_jobs, '#/vms']].map(([label, n, href]) => (
+        <VStack key={label}><Link href={href} color="secondary">{label}</Link><Heading level={1} accessibilityLevel={2}>{String(n)}</Heading></VStack>
+      ))}
+    </Grid>}>
       {d && <>
-        <HStack gap={8} wrap="wrap">
-          {[['Virtual machines', d.vms, '#/vms'], ['Customers', d.customers, '#/users'], ['IPs in use', d.ips_used, '#/ippools'],
-            ['Jobs needing attention', d.stalled_jobs, '#/vms']].map(([label, n, href]) => (
-            <VStack key={label}><Heading level={2}>{String(n)}</Heading><Link href={href} color="secondary">{label}</Link></VStack>
-          ))}
-        </HStack>
-        {!!broken.length && <Panel title="Needs attention">
-          <Rows data={broken} empty="Nothing." columns={[
-            ['Server', v => <Link href={`#/vms/${v.id}`} weight="semibold">{v.name}</Link>],
-            ['Problem', v => <Text>{v.error || v.status}</Text>, 260], ['Status', v => <Status value={v.status} />]]} />
-        </Panel>}
+        <Grid columns={{ minWidth: 360, max: 2 }} gap={4}>
+          <Panel title="Pending actions">
+            {!pending.length && <Text color="secondary">Nothing is running right now</Text>}
+            {pending.map(v => <HStack key={v.id} justify="between" gap={3}><Link href={`#/vms/${v.id}`} weight="semibold">{v.name}</Link><Status value={v.status} /></HStack>)}
+          </Panel>
+          <Panel title="Needs attention">
+            {!broken.length && <Text color="secondary">No server has a problem</Text>}
+            {broken.map(v => <HStack key={v.id} justify="between" gap={3}>
+              <VStack><Link href={`#/vms/${v.id}`} weight="semibold">{v.name}</Link>{v.error && <Text type="supporting">{v.error}</Text>}</VStack>
+              <Status value={v.status} /></HStack>)}
+          </Panel>
+        </Grid>
         <Panel title="Nodes">
           <Rows data={d.nodes} id="name" empty="No nodes yet. Add one on the Nodes page." columns={[
             ['Node', n => <Text>{n.name}</Text>],

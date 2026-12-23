@@ -1,33 +1,36 @@
 import { useState } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { Divider } from '@astryxdesign/core/Divider';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { Grid } from '@astryxdesign/core/Grid';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { Tab, TabList } from '@astryxdesign/core/TabList';
-import { TextInput } from '@astryxdesign/core/TextInput';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Icon } from '@astryxdesign/core/Icon';
 import { Link } from '@astryxdesign/core/Link';
-import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
-import { ProgressBar } from '@astryxdesign/core/ProgressBar';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
+import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Text } from '@astryxdesign/core/Text';
+import { Cpu, Copy, HardDrive, MemoryStick, Power, RotateCw, SquareTerminal } from 'lucide-react';
 import { api, bytes, planLabel, uniqueOS } from '../api';
 import { Page, Panel, RowMenu, Rows, Small, Status, useLoad, useUi } from '../kit';
+import { Gauge } from '../gauge';
 
 const BUSY = ['creating', 'reinstalling', 'booting', 'busy', 'deleting'];
 const addresses = v => [v.ip4, v.ip6].filter(Boolean).join(', ') || '-';
 
-export function ServerList({ me }) {
+const openConsole = (ui, id) => ui.run(async () => {
+  sessionStorage.setItem('con', JSON.stringify(await api(`/vms/${id}/console`, 'POST')));
+  window.open(`/console/${id}`, '_blank');
+});
+
+/* The "Create" button lives in the bar above every page. */
+export function useCreateVm(me, done) {
   const ui = useUi();
   const admin = me.role === 'admin';
-  const load = useLoad(() => api('/vms'), [], vs => vs.some(v => BUSY.includes(v.status)) ? 4000 : 0);
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
-  const all = load.data || [];
-  const bad = v => v.suspended || ['error', 'failed', 'unreachable', 'missing'].includes(v.status);
-  const shown = all.filter(v => (filter === 'all' || (filter === 'attention' ? bad(v) : v.status === 'active' && !v.suspended))
-    && `${v.name} ${v.owner || ''} ${v.ip4 || ''} ${v.ip6 || ''}`.toLowerCase().includes(query.toLowerCase()));
-  const create = () => ui.run(async () => {
+  return () => ui.run(async () => {
     const [plans, images, users] = await Promise.all([api('/plans'), api('/images'), admin ? api('/users') : []]);
     const os = uniqueOS(images.filter(i => i.enabled !== 0));
     if (!plans.length || !os.length) { ui.toast('No plans or operating systems are available yet.', 'error'); return; }
@@ -38,30 +41,59 @@ export function ServerList({ me }) {
       { name: 'name', label: 'Hostname', req: 1, ph: 'web01' },
       { name: 'password', label: 'Root / Administrator password (10+ characters, blank = generate)' },
       { name: 'ssh_key', label: 'SSH public key (optional)', type: 'textarea' }],
-      submit: async d => { const r = await api('/vms', 'POST', d); ui.secret('Your server is being created', [`Hostname: ${d.name}`, 'Login: root (Windows: Administrator)', `Password: ${r.password}`]); load.reload(); } });
+      submit: async d => { const r = await api('/vms', 'POST', d); ui.secret('Your server is being created', [`Hostname: ${d.name}`, 'Login: root (Windows: Administrator)', `Password: ${r.password}`]); done(); } });
   });
+}
+
+export function ServerList({ me, query, version }) {
+  const ui = useUi();
+  const admin = me.role === 'admin';
+  const load = useLoad(() => api('/vms'), [version], vs => vs.some(v => BUSY.includes(v.status)) ? 4000 : 0);
+  const [filter, setFilter] = useState('all');
+  const all = load.data || [];
+  const bad = v => v.suspended || ['error', 'failed', 'unreachable', 'missing'].includes(v.status);
+  const shown = all.filter(v => (filter === 'all' || (filter === 'attention' ? bad(v) : filter === 'busy' ? BUSY.includes(v.status) : v.status === 'active' && !v.suspended))
+    && `${v.name} ${v.owner || ''} ${v.ip4 || ''} ${v.ip6 || ''}`.toLowerCase().includes(query.toLowerCase()));
+  const power = (v, action, label) => [label, () => ui.run(async () => { await api(`/vms/${v.id}/action`, 'POST', { action }); ui.toast(`${label} sent to ${v.name}`); load.reload(); })];
   return (
-    <Page title={admin ? 'Virtual machines' : 'My servers'} load={load} actions={<Button label={admin ? 'Create VM' : 'New server'} variant="primary" onClick={create} />}>
-      <HStack gap={3} wrap="wrap" align="center">
-        <TextInput label="Search servers" isLabelHidden type="search" placeholder={admin ? 'Search name, owner or IP' : 'Search name or IP'} value={query} onChange={setQuery} width={280} />
-        <SegmentedControl label="Show" value={filter} onChange={setFilter}>
-          <SegmentedControlItem value="all" label={`All ${all.length}`} />
-          <SegmentedControlItem value="active" label="Active" />
-          <SegmentedControlItem value="attention" label={`Needs attention ${all.filter(bad).length}`} />
-        </SegmentedControl>
-      </HStack>
-      <Rows data={shown} empty={all.length ? 'No server matches.' : admin ? 'No virtual machines yet.' : 'You have no servers yet. Use "New server" to create one.'} columns={[
+    <Page title={admin ? 'Virtual machines' : 'My servers'} load={load}
+      status={<SegmentedControl label="Show" value={filter} onChange={setFilter}>
+        <SegmentedControlItem value="all" label={`All ${all.length}`} />
+        <SegmentedControlItem value="active" label={`Active ${all.filter(v => v.status === 'active' && !v.suspended).length}`} />
+        <SegmentedControlItem value="busy" label={`Busy ${all.filter(v => BUSY.includes(v.status)).length}`} />
+        <SegmentedControlItem value="attention" label={`Needs attention ${all.filter(bad).length}`} />
+      </SegmentedControl>}>
+      <Rows data={shown} empty={all.length ? 'No server matches' : admin ? 'No virtual machines yet' : 'You have no servers yet. Use "New server" to create one.'} columns={[
         ['Server', v => <VStack><Link href={`#/vms/${v.id}`} weight="semibold">{v.name}</Link><Text type="supporting">{v.image_label}, {v.plan_name}</Text></VStack>, 180],
         ['Status', v => <Status value={v.suspended ? 'suspended' : v.status} />],
         ['IP address', v => <VStack><Text type="code">{addresses(v)}</Text>{v.ip_priv && <Text type="supporting">private {v.ip_priv}</Text>}</VStack>],
-        ...(admin ? [['Owner', v => <VStack><Text>{v.owner}</Text><Text type="supporting">on {v.node_name}</Text></VStack>]] : [])]} />
+        ...(admin ? [['Owner', v => <VStack><Text>{v.owner}</Text><Text type="supporting">on {v.node_name}</Text></VStack>]] : []),
+        ['', v => {
+          const up = ['active', 'unreachable'].includes(v.status) && (!v.suspended || admin);
+          return <HStack gap={2} justify="end">
+            <Button size="sm" variant="ghost" label="Console" isDisabled={!up} onClick={() => openConsole(ui, v.id)} />
+            <MoreMenu size="sm" alignment="end" isDisabled={!up || !!v.suspended}
+              items={[power(v, 'start', 'Power on'), power(v, 'shutdown', 'Power off'), power(v, 'reboot', 'Reboot')].map(([label, onClick]) => ({ label, onClick }))} />
+          </HStack>;
+        }, 140]]} />
     </Page>
   );
 }
 
-function Usage({ label, value, max, text }) {
-  return <ProgressBar label={label} value={Math.min(value || 0, max || 1)} max={max || 1} hasValueLabel formatValueLabel={() => text} />;
+/* One line a person can copy and run. */
+function Command({ label, value }) {
+  const ui = useUi();
+  return (
+    <HStack gap={3} align="center" wrap="wrap">
+      <Text type="supporting">{label}</Text>
+      <Text type="code">{value}</Text>
+      <Button size="sm" variant="ghost" label="Copy" icon={<Icon icon={Copy} />}
+        onClick={() => navigator.clipboard.writeText(value).then(() => ui.toast('Copied'), () => ui.toast('Copy failed, select the text instead', 'error'))} />
+    </HStack>
+  );
 }
+
+const Spec = ({ icon, text }) => <HStack gap={2} align="center"><Icon icon={icon} color="secondary" size="sm" /><Text>{text}</Text></HStack>;
 
 export function ServerDetail({ id, me }) {
   const ui = useUi();
@@ -80,14 +112,9 @@ export function ServerDetail({ id, me }) {
 
   const call = (path, method, body, message) => ui.run(async () => { await api(`/vms/${id}${path}`, method, body); if (message) ui.toast(message); load.reload(); });
   const ask = async (title, text, label, then) => { if (await ui.confirm(title, text, label)) await then(); };
-  const power = (action, label) => ({ label, isDisabled: !up || !!v.suspended, onClick: () => ui.run(async () => {
+  const power = (action, label) => ui.run(async () => {
     if (action === 'stop' && !await ui.confirm('Force power off?', 'Unsaved data in the server is lost.', 'Force off')) return;
-    await call('/action', 'POST', { action }, `${action} sent`);
-  }) });
-  const openConsole = () => ui.run(async () => {
-    const r = await api(`/vms/${id}/console`, 'POST');
-    sessionStorage.setItem('con', JSON.stringify(r));
-    window.open(`/console/${id}`, '_blank');
+    await call('/action', 'POST', { action }, `${label} sent`);
   });
   const resetPassword = () => ui.form({ title: 'Reset password', button: 'Reset', fields: [{ name: 'password', label: 'New password (blank = generate)' }],
     submit: async d => { const r = await api(`/vms/${id}/password`, 'POST', d); ui.secret('New password', [`Password: ${r.password}`, r.reboot ? 'The server is restarting to apply it.' : 'Applied.']); load.reload(); } });
@@ -121,30 +148,66 @@ export function ServerDetail({ id, me }) {
     async () => { await api(`/vms/${id}`, 'DELETE'); location.hash = '#/vms'; }));
 
   const used = (v.rx_total || 0) + (v.tx_total || 0);
+  const off = live.state === 'shut off';
+  const windows = /windows/i.test(v.image_label || '');
   const state = v.suspended ? 'suspended' : v.status === 'active' && live.state === 'shut off' ? 'stopped' : v.status;
   return (
-    <Page title={v.name} load={load}
-      status={<HStack gap={3} wrap="wrap" align="center">
-        <Status value={state} /><Text type="code">{addresses(v)}</Text>
-        <Text color="secondary">{v.image_label}, {v.plan_name}</Text>
-      </HStack>}
-      actions={<>
-        <Button label="Open console" variant="primary" isDisabled={!up} onClick={openConsole} />
-        <DropdownMenu button={{ label: 'Power', isDisabled: !up || !!v.suspended }}
-          items={[power('start', 'Start'), power('shutdown', 'Shut down'), power('reboot', 'Reboot'), power('stop', 'Force off')]} />
-        <DropdownMenu button={{ label: 'Actions' }} items={[
-          { label: 'Reset password', isDisabled: !up, onClick: resetPassword },
-          { label: 'Rebuild', isDisabled: !(up || v.status === 'error'), onClick: rebuild },
-          ...(admin ? [
-            { label: 'Change plan', isDisabled: !up, onClick: changePlan },
-            { label: 'Re-verify', isDisabled: !up, onClick: () => call('/verify', 'POST') },
-            { label: v.suspended ? 'Unsuspend' : 'Suspend', onClick: () => call('/suspend', 'POST', { suspend: !v.suspended }) },
-            { type: 'divider' },
-            { label: 'Delete server', variant: 'destructive', onClick: remove },
-            ...(['deleting', 'error', 'unreachable', 'missing'].includes(v.status) ? [{ label: 'Force delete (node lost)', variant: 'destructive', onClick: forceDelete }] : []),
-          ] : []),
-        ]} />
-      </>}>
+    <VStack gap={4}>
+      <Card padding={4}>
+        <VStack gap={4}>
+          <HStack justify="between" align="center" gap={3} wrap="wrap">
+            <HStack gap={3} align="center" wrap="wrap">
+              <Link href="#/vms">{admin ? 'Virtual machines' : 'My servers'}</Link><Text color="secondary">/</Text>
+              <Heading level={1}>{v.name}</Heading>
+              <Status value={state} />
+            </HStack>
+            <HStack gap={1} wrap="wrap">
+              <Button variant="ghost" icon={<Icon icon={Power} />} label={off ? 'Power on' : 'Power off'} isDisabled={!up || !!v.suspended}
+                onClick={() => off ? power('start', 'Power on') : power('shutdown', 'Power off')} />
+              <Button variant="ghost" icon={<Icon icon={RotateCw} />} label="Reboot" isDisabled={!up || !!v.suspended || off} onClick={() => power('reboot', 'Reboot')} />
+              <Button variant="ghost" icon={<Icon icon={SquareTerminal} />} label="Open console" isDisabled={!up} onClick={() => openConsole(ui, id)} />
+              <DropdownMenu button={{ label: 'More actions' }} items={[
+                { label: 'Force off', isDisabled: !up || !!v.suspended, onClick: () => power('stop', 'Force off') },
+                { label: 'Reset password', isDisabled: !up, onClick: resetPassword },
+                { label: 'Rebuild', isDisabled: !(up || v.status === 'error'), onClick: rebuild },
+                ...(admin ? [
+                  { label: 'Change plan', isDisabled: !up, onClick: changePlan },
+                  { label: 'Re-verify', isDisabled: !up, onClick: () => call('/verify', 'POST') },
+                  { label: v.suspended ? 'Unsuspend' : 'Suspend', onClick: () => call('/suspend', 'POST', { suspend: !v.suspended }) },
+                  { type: 'divider' },
+                  { label: 'Delete server', variant: 'destructive', onClick: remove },
+                  ...(['deleting', 'error', 'unreachable', 'missing'].includes(v.status) ? [{ label: 'Force delete (node lost)', variant: 'destructive', onClick: forceDelete }] : []),
+                ] : []),
+              ]} />
+            </HStack>
+          </HStack>
+          <Divider />
+          <Grid columns={{ minWidth: 260, max: 3 }} gap={4}>
+            <VStack gap={2}>
+              <Spec icon={Cpu} text={`${v.cores} vCPU`} />
+              <Spec icon={MemoryStick} text={`${v.ram} MB RAM`} />
+              <Spec icon={HardDrive} text={`${v.disk} GB disk`} />
+            </VStack>
+            <VStack gap={2}>
+              <Text type="code">{addresses(v)}</Text>
+              {v.ip_priv && <Text type="code" color="secondary">{v.ip_priv} (private)</Text>}
+            </VStack>
+            <VStack gap={2}>
+              {v.ip4 && (windows ? <Command label="Remote Desktop" value={v.ip4} /> : <Command label="SSH access" value={`ssh root@${v.ip4}`} />)}
+              {!v.ip4 && v.ip6 && <Command label="SSH access" value={`ssh root@${v.ip6}`} />}
+            </VStack>
+          </Grid>
+          <Divider />
+          <HStack gap={5} wrap="wrap">
+            <Text color="secondary">{v.image_label}</Text>
+            <Text color="secondary">{v.plan_name} plan</Text>
+            {admin && <Text color="secondary">Node {v.node_name}</Text>}
+            {admin && <Text color="secondary">Owner {v.owner}</Text>}
+            <Text color="secondary">Created {String(v.created || '').slice(0, 10)}</Text>
+            {admin && v.job && <Text color="secondary">Last job: {v.job.kind}, {v.job.state}</Text>}
+          </HStack>
+        </VStack>
+      </Card>
       {v.error && <Banner status="error" title={v.error} />}
       {!!v.needs_reboot && <Banner status="warning" title="New CPU and RAM values apply after a full stop and start." />}
       {admin && v.job && ['stalled', 'failed_verify'].includes(v.job.state) && <Banner status="warning"
@@ -154,38 +217,23 @@ export function ServerDetail({ id, me }) {
           {v.job.kind === 'create' && <Small label="Roll back" onClick={() => ui.run(async () => { await api(`/jobs/${v.job.id}/rollback`, 'POST'); load.reload(); })} />}
         </HStack>} />}
       <TabList value={tab} onChange={setTab} hasDivider>
-        <Tab value="overview" label="Overview" />
+        <Tab value="overview" label="Usage" />
         <Tab value="firewall" label="Firewall" />
         <Tab value="recovery" label="Snapshots and backups" />
       </TabList>
-      {tab !== 'overview' && !up && <Text color="secondary">Available while the server is active.</Text>}
-      {tab === 'overview' && <Grid columns={{ minWidth: 320, max: 2 }} gap={8}>
-        <Panel title="Usage">
-          <VStack gap={4}>
-            <Usage label="CPU" value={live.cpu} max={1} text={live.cpu != null ? `${(live.cpu * 100).toFixed(0)}%` : '-'} />
-            <Usage label="RAM" value={live.mem} max={live.maxmem} text={live.mem != null ? `${bytes(live.mem)} / ${bytes(live.maxmem)}` : '-'} />
-            <Usage label="Disk on host" value={live.disk_used} max={live.disk_total} text={live.disk_used != null ? `${bytes(live.disk_used)} / ${bytes(live.disk_total)}` : '-'} />
-            <Usage label="Traffic this month" value={v.bandwidth_gb ? used : 0} max={v.bandwidth_gb ? v.bandwidth_gb * 1e9 : 1}
-              text={`${bytes(used)}${v.bandwidth_gb ? ` / ${v.bandwidth_gb} GB` : ''}${v.throttled ? ' (limited)' : ''}`} />
-          </VStack>
-        </Panel>
-        <Panel title="Configuration">
-          <MetadataList label={{ position: 'start', width: 140 }}>
-            <MetadataListItem label="Public IP"><Text type="code">{addresses(v)}</Text></MetadataListItem>
-            {v.ip_priv && <MetadataListItem label="Private IP"><Text type="code">{v.ip_priv}</Text></MetadataListItem>}
-            <MetadataListItem label="vCPU">{String(v.cores)}</MetadataListItem>
-            <MetadataListItem label="RAM">{`${v.ram} MB`}</MetadataListItem>
-            <MetadataListItem label="Disk">{`${v.disk} GB`}</MetadataListItem>
-            <MetadataListItem label="Operating system">{v.image_label}</MetadataListItem>
-            {admin && <MetadataListItem label="Owner">{v.owner}</MetadataListItem>}
-            {admin && <MetadataListItem label="Node">{v.node_name}</MetadataListItem>}
-            {admin && v.job && <MetadataListItem label="Last job">{`${v.job.kind}: ${v.job.state}`}</MetadataListItem>}
-          </MetadataList>
-        </Panel>
-      </Grid>}
+      {tab !== 'overview' && !up && <Text color="secondary">Available while the server is active</Text>}
+      {tab === 'overview' && <Panel title="Right now">
+        {!up ? <Text color="secondary">Available while the server is active</Text> : <HStack gap={8} wrap="wrap" justify="center">
+          <Gauge label="CPU" ratio={live.cpu} value={live.cpu != null ? `${(live.cpu * 100).toFixed(0)}%` : '-'} detail={`${v.cores} vCPU`} />
+          <Gauge label="RAM" ratio={live.maxmem ? live.mem / live.maxmem : 0} value={bytes(live.mem)} detail={`of ${bytes(live.maxmem)}`} />
+          <Gauge label="Disk on host" ratio={live.disk_total ? live.disk_used / live.disk_total : 0} value={bytes(live.disk_used)} detail={`of ${bytes(live.disk_total)}`} />
+          <Gauge label="Traffic this month" ratio={v.bandwidth_gb ? used / (v.bandwidth_gb * 1e9) : 0} value={bytes(used)}
+            detail={v.bandwidth_gb ? `of ${v.bandwidth_gb} GB${v.throttled ? ' (limited)' : ''}` : 'no limit'} />
+        </HStack>}
+      </Panel>}
       {up && tab === 'firewall' && <>
         <Panel title="Inbound firewall" actions={<><Small label={fw.default_in === 'accept' ? 'Block everything else' : 'Allow everything else'} onClick={toggleDefault} /><Small label="Add rule" onClick={addRule} /></>}>
-          <Rows data={fw.rules.map((r, row) => ({ ...r, row }))} id="row" empty="No rules." columns={[
+          <Rows data={fw.rules.map((r, row) => ({ ...r, row }))} id="row" empty="No rules" columns={[
             ['Action', r => <Text>{r.action === 'accept' ? 'Allow' : 'Block'}</Text>], ['Protocol', r => <Text>{r.proto.toUpperCase()}</Text>],
             ['Ports', r => <Text>{r.ports || 'All'}</Text>], ['Source', r => <Text>{r.source || 'Any'}</Text>],
             ['', r => <RowMenu items={[['Remove', () => call('/firewall', 'PUT', { default_in: fw.default_in, rules: fw.rules.filter((_, i) => i !== r.row) })]]} />]]} />
@@ -195,14 +243,14 @@ export function ServerDetail({ id, me }) {
       {up && tab === 'recovery' && <>
         <Grid columns={{ minWidth: 420, max: 2 }} gap={8}>
           <Panel title="Snapshots" actions={<Small label="Take snapshot" onClick={() => call('/snapshots', 'POST', {}, 'Snapshot started')} />}>
-            <Rows data={snaps.map(name => ({ name }))} id="name" empty="No snapshots." columns={[
+            <Rows data={snaps.map(name => ({ name }))} id="name" empty="No snapshots" columns={[
               ['Name', s => <Text type="code">{s.name}</Text>],
               ['', s => <RowMenu items={[
                 ['Revert', () => ui.run(() => ask('Revert to this snapshot?', 'Newer data on the disk is lost.', 'Revert', () => call(`/snapshots/${s.name}/revert`, 'POST')))],
                 ['Delete', () => ui.run(() => ask('Delete snapshot?', s.name, 'Delete', () => call(`/snapshots/${s.name}`, 'DELETE'))), 'destructive']]} />]]} />
           </Panel>
           <Panel title="Backups" actions={<Small label="Back up now" onClick={() => call('/backups', 'POST', {}, 'Backup started')} />}>
-            <Rows data={backups} id="name" empty="No backups." columns={[
+            <Rows data={backups} id="name" empty="No backups" columns={[
               ['Name', b => <Text type="code">{b.name}</Text>], ['Size', b => <Text>{bytes(b.size)}</Text>],
               ['', b => <RowMenu items={[
                 ['Restore', () => ui.run(() => ask('Restore this backup?', 'The current disk and its snapshots are replaced.', 'Restore', () => call(`/backups/${b.name}/restore`, 'POST')))],
@@ -210,6 +258,6 @@ export function ServerDetail({ id, me }) {
           </Panel>
         </Grid>
       </>}
-    </Page>
+    </VStack>
   );
 }

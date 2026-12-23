@@ -4,8 +4,11 @@ import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
 import { Heading } from '@astryxdesign/core/Heading';
-import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
-import { VStack } from '@astryxdesign/core/Stack';
+import { TopNav, TopNavHeading, TopNavItem, TopNavMenu } from '@astryxdesign/core/TopNav';
+import { Section } from '@astryxdesign/core/Section';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Layers, LogOut, Mail, Package, Plus, ScrollText, Search, Server, UserCog, Users as People } from 'lucide-react';
+import { HStack, StackItem, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Theme } from '@astryxdesign/core/theme';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
@@ -17,12 +20,13 @@ import { Audit, Account, Email } from './pages/system';
 import { Dashboard } from './pages/dashboard';
 import { Images, Nodes } from './pages/nodes';
 import { IpPools, Plans, Users } from './pages/admin';
-import { ServerDetail, ServerList } from './pages/servers';
+import { ServerDetail, ServerList, useCreateVm } from './pages/servers';
 
-const ADMIN = [['Overview', [['dashboard', 'Dashboard']]], ['Compute', [['vms', 'Virtual machines'], ['images', 'OS templates'], ['nodes', 'Nodes']]],
-  ['Network', [['ippools', 'IP pools']]], ['Customers', [['users', 'Users'], ['plans', 'Plans']]],
-  ['System', [['email', 'Email'], ['audit', 'Audit log'], ['account', 'Account']]]];
-const CUSTOMER = [['Menu', [['vms', 'My servers'], ['account', 'Account']]]];
+/* [label, page] is a link in the top bar, [label, [[page, label], ...]] a menu. */
+const ADMIN = [['Dashboard', 'dashboard'], ['Virtual machines', 'vms'], ['Compute', [['images', 'OS templates'], ['nodes', 'Nodes']]],
+  ['IP pools', 'ippools'], ['Customers', [['users', 'Users'], ['plans', 'Plans']]], ['System', [['email', 'Email'], ['audit', 'Audit log']]]];
+const CUSTOMER = [['My servers', 'vms']];
+const MENU_ICONS = { images: Layers, nodes: Server, users: People, plans: Package, email: Mail, audit: ScrollText };
 const ADMIN_PAGES = { dashboard: Dashboard, images: Images, nodes: Nodes, ippools: IpPools, users: Users, plans: Plans, email: Email, audit: Audit };
 
 const useRoute = () => {
@@ -62,7 +66,7 @@ function Login({ onLogin }) {
       <Card width="100%" maxWidth={380} padding={6}>
         <form onSubmit={submit}>
           <VStack gap={4}>
-            <VStack gap={1}><Heading level={1}>VMCore</Heading><Text color="secondary">Sign in to manage your servers.</Text></VStack>
+            <VStack gap={1}><Heading level={1}>VMCore</Heading><Text color="secondary">Sign in to manage your servers</Text></VStack>
             <FormLayout>
               <TextInput label="Email" type="email" htmlName="email" value={email} onChange={setEmail} autoComplete="username" isRequired hasAutoFocus />
               <TextInput label="Password" type="password" htmlName="password" value={password} onChange={setPassword} autoComplete="current-password" isRequired />
@@ -76,41 +80,56 @@ function Login({ onLogin }) {
 }
 
 function Shell({ me }) {
-  // the dark sidebar is for wide screens; on a phone it would only half-cover the top bar
-  const narrow = useMediaQuery('(max-width: 768px)');
   const ui = useUi();
   const admin = me.role === 'admin';
-  const groups = admin ? ADMIN : CUSTOMER;
+  const nav = admin ? ADMIN : CUSTOMER;
   const [first, arg] = useRoute();
-  const page = first || groups[0][1][0][0];
+  const page = first || (admin ? 'dashboard' : 'vms');
   const [update, setUpdate] = useState(null);
+  const [query, setQuery] = useState('');
+  const [version, setVersion] = useState(0);
   useEffect(() => { if (admin) api('/update').then(setUpdate, () => {}); }, [admin, page]);
-  const label = groups.flatMap(g => g[1]).find(p => p[0] === page)?.[1];
+  const names = Object.fromEntries(nav.flatMap(([label, to]) => Array.isArray(to) ? to : [[to, label]]));
+  const label = names[page] || (page === 'account' ? 'Account' : '');
   useEffect(() => { document.title = label ? `${label} - VMCore` : 'VMCore'; }, [label]);
   const Admin = admin ? ADMIN_PAGES[page] : null;
+  // the phone drawer only carries the main items, so the account menu has to be one of them there
+  const narrow = useMediaQuery('(max-width: 768px)');
+  const create = useCreateVm(me, () => { setVersion(n => n + 1); location.hash = '#/vms'; });
+  const search = text => { setQuery(text); if (text && (page !== 'vms' || arg)) location.hash = '#/vms'; };
   const signOut = () => ui.run(async () => { await api('/logout', 'POST'); location.reload(); });
+  const go = id => () => { location.hash = `#/${id}`; };
+  const account = <TopNavMenu label={narrow ? 'Account' : me.email} items={[{ title: 'Account', icon: <Icon icon={UserCog} />, onClick: go('account') }, { title: 'Sign out', icon: <Icon icon={LogOut} />, onClick: signOut }]} />;
   return (
-    <AppShell contentPadding={6} height="auto" variant="section" sideNav={
-      <Theme theme={vmcoreTheme} mode={narrow ? 'system' : 'dark'}>
-      <SideNav header={<SideNavHeading heading="VMCore" subheading={me.email} />}
-        footer={
-          <VStack gap={1}>
-            {(update?.available || update?.updating) && <SideNavItem label={update.updating ? 'Updating...' : 'Update available'} href="#/dashboard" />}
-            <SideNavItem label="Sign out" onClick={signOut} />
-          </VStack>
-        }>
-        {groups.map(([group, pages]) => (
-          <SideNavSection key={group} title={group} isHeaderHidden={pages.length === 1 && group !== 'Network'}>
-            {pages.map(([id, name]) => <SideNavItem key={id} label={name} href={`#/${id}`} isSelected={page === id} />)}
-          </SideNavSection>
-        ))}
-      </SideNav>
+    <AppShell contentPadding={0} height="auto" variant="wash" topNav={
+      <Theme theme={vmcoreTheme} mode="dark">
+        <TopNav label="Main" heading={<TopNavHeading heading="VMCore" headingHref="#/" logo={<Icon icon={Server} />} />}
+          startContent={<>{nav.map(([name, to]) => Array.isArray(to)
+            ? <TopNavMenu key={name} label={name} items={to.map(([id, title]) => ({ title, onClick: go(id), icon: <Icon icon={MENU_ICONS[id]} /> }))} />
+            : <TopNavItem key={name} label={name} href={`#/${to}`} isSelected={page === to} />)}{narrow && account}</>}
+          endContent={narrow ? null : account} />
       </Theme>
     }>
-      {Admin ? <Admin key={`${page}/${arg}`} arg={arg} me={me} />
-        : page === 'account' ? <Account me={me} />
-        : arg ? <ServerDetail key={arg} id={arg} me={me} />
-        : <ServerList me={me} />}
+      <Section padding={3}>
+        <VStack align="center">
+          <HStack gap={3} align="center" width="100%" maxWidth={1240} wrap="wrap">
+            <Button variant="primary" label={admin ? 'Create VM' : 'New server'} icon={<Icon icon={Plus} />} onClick={create} />
+            <StackItem size="fill">
+              <TextInput label="Search servers" isLabelHidden type="search" startIcon={Search} width="100%"
+                placeholder="Search servers" value={query} onChange={search} />
+            </StackItem>
+            {(update?.available || update?.updating) && <Button label={update.updating ? 'Updating' : 'Update available'} href="#/dashboard" />}
+          </HStack>
+        </VStack>
+      </Section>
+      <VStack align="center" padding={4}>
+        <VStack width="100%" maxWidth={1240} gap={4}>
+          {Admin ? <Admin key={`${page}/${arg}`} arg={arg} me={me} />
+            : page === 'account' ? <Account me={me} />
+            : arg ? <ServerDetail key={arg} id={arg} me={me} />
+            : <ServerList me={me} query={query} version={version} />}
+        </VStack>
+      </VStack>
     </AppShell>
   );
 }
