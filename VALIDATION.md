@@ -14,6 +14,12 @@ plan change, rebuild, delete, no password in logs. The test removed its own VMs,
 
 Not covered by it: a public IP, IPv6 spoofing, VLAN, Windows, a second node, host reboot, email.
 
+Public bridge, checked by hand afterwards on the same host: the host address moved onto `br0` with a timed
+rollback; a Debian 13 VM got a public IPv4, answered ping and SSH from outside, reached the gateway, the internet
+and DNS, and a ping from a second (not assigned) address got no reply while the assigned one still did. Host
+reboot with `br0` is not tested. When systemd runs the rollback script from `/root` it must be called through
+`/bin/sh`; SELinux refuses to execute it directly.
+
 ## Test hosts
 - A: rootless sandbox on WSL2, real libvirt + QEMU (TCG, no KVM), no nftables bridge support.
 - B: AlmaLinux 9.9 VM under QEMU emulation with emulated SVM, SELinux enforcing.
@@ -66,7 +72,7 @@ server, per-customer limit, plan change, rebuild, delete, no passwords in logs. 
 firewall were skipped on this host (kernel).
 
 ## Never tested
-KVM on a physical (not nested) host; AlmaLinux 8 and 10 guests; Windows guests; VLAN; public bridge; IPv6 from outside the host; multi-node
+KVM on a physical (not nested) host; AlmaLinux 8 and 10 guests; Windows guests; VLAN; IPv6 public addresses; IPv6 from outside the host; multi-node
 and `--node-only`; 1 Mbps throttle; host disk full; node disconnect during a job; resuming an interrupted install;
 the in-panel update on an extra node; the one-line install on a fresh server.
 
