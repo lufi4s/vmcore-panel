@@ -1,6 +1,6 @@
 # Validation report (December 2026)
 
-**Verdict: not production-ready.** Nothing has run on physical KVM hardware.
+**Verdict: not production-ready.** The full real-server validation has not been run on KVM.
 
 ## Test hosts
 - A: rootless sandbox on WSL2, real libvirt + QEMU (TCG, no KVM), no nftables bridge support.
@@ -23,6 +23,14 @@
 | Browser: admin pages, forms, order page, noVNC console | B | 16/16 pass |
 | VM lifecycle (`tests/sandbox/libvirt_e2e.py`) | A | 26/26 across two runs, see below |
 | Full VM lifecycle with KVM on B | B | **not verified**: nested VM too slow or crashed the emulator |
+
+## First real server (AlmaLinux 10.3, KVM, SELinux enforcing)
+The first in-panel update there failed and left the panel unreachable: `virsh` may not read `/tmp` files written by
+the update service, and the failed run left `/etc/vmcore` at mode 700. Both fixed; the update then completed.
+Observed afterwards: panel reachable from outside, node healthy with KVM, one VM `active`, 11 Linux images present,
+private network defined. SELinux logged a few `virtqemud_t` denials in permissive mode (not blocking).
+`tests/real/real_e2e.py` has not been run there. Earlier "update passes" results below missed this because the test
+install was also run from SSH.
 
 ## Private network and email (added later)
 - `tests/test_private_email.py` (A): pass. Security tests re-run: pass.
