@@ -1,13 +1,18 @@
+import { useState } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { Grid } from '@astryxdesign/core/Grid';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Tab, TabList } from '@astryxdesign/core/TabList';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import { Link } from '@astryxdesign/core/Link';
 import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { api, bytes, planLabel, uniqueOS } from '../api';
-import { Actions, Page, Panel, Rows, Small, Status, useLoad, useUi } from '../kit';
+import { Page, Panel, RowMenu, Rows, Small, Status, useLoad, useUi } from '../kit';
 
 const BUSY = ['creating', 'reinstalling', 'booting', 'busy', 'deleting'];
 const addresses = v => [v.ip4, v.ip6].filter(Boolean).join(', ') || '-';
@@ -16,6 +21,12 @@ export function ServerList({ me }) {
   const ui = useUi();
   const admin = me.role === 'admin';
   const load = useLoad(() => api('/vms'), [], vs => vs.some(v => BUSY.includes(v.status)) ? 4000 : 0);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all');
+  const all = load.data || [];
+  const bad = v => v.suspended || ['error', 'failed', 'unreachable', 'missing'].includes(v.status);
+  const shown = all.filter(v => (filter === 'all' || (filter === 'attention' ? bad(v) : v.status === 'active' && !v.suspended))
+    && `${v.name} ${v.owner || ''} ${v.ip4 || ''} ${v.ip6 || ''}`.toLowerCase().includes(query.toLowerCase()));
   const create = () => ui.run(async () => {
     const [plans, images, users] = await Promise.all([api('/plans'), api('/images'), admin ? api('/users') : []]);
     const os = uniqueOS(images.filter(i => i.enabled !== 0));
@@ -31,13 +42,19 @@ export function ServerList({ me }) {
   });
   return (
     <Page title={admin ? 'Virtual machines' : 'My servers'} load={load} actions={<Button label={admin ? 'Create VM' : 'New server'} variant="primary" onClick={create} />}>
-      <Rows data={load.data || []} empty={admin ? 'No virtual machines yet.' : 'You have no servers yet. Use "New server" to create one.'} columns={[
-        ['Name', v => <Link href={`#/vms/${v.id}`} weight="semibold" hasUnderline>{v.name}</Link>],
-        ...(admin ? [['Owner', v => <Text>{v.owner}</Text>], ['Node', v => <Text>{v.node_name}</Text>]] : []),
-        ['Plan', v => <Text>{v.plan_name}</Text>], ['OS', v => <Text>{v.image_label}</Text>],
-        ['IP address', v => <VStack><Text type="code">{addresses(v)}</Text>{v.ip_priv && <Text type="supporting">private {v.ip_priv}</Text>}</VStack>],
+      <HStack gap={3} wrap="wrap" align="center">
+        <TextInput label="Search servers" isLabelHidden type="search" placeholder={admin ? 'Search name, owner or IP' : 'Search name or IP'} value={query} onChange={setQuery} width={280} />
+        <SegmentedControl label="Show" value={filter} onChange={setFilter}>
+          <SegmentedControlItem value="all" label={`All ${all.length}`} />
+          <SegmentedControlItem value="active" label="Active" />
+          <SegmentedControlItem value="attention" label={`Needs attention ${all.filter(bad).length}`} />
+        </SegmentedControl>
+      </HStack>
+      <Rows data={shown} empty={all.length ? 'No server matches.' : admin ? 'No virtual machines yet.' : 'You have no servers yet. Use "New server" to create one.'} columns={[
+        ['Server', v => <VStack><Link href={`#/vms/${v.id}`} weight="semibold">{v.name}</Link><Text type="supporting">{v.image_label}, {v.plan_name}</Text></VStack>, 180],
         ['Status', v => <Status value={v.suspended ? 'suspended' : v.status} />],
-        ['', v => <Actions><Button size="sm" label="Manage" href={`#/vms/${v.id}`} /></Actions>]]} />
+        ['IP address', v => <VStack><Text type="code">{addresses(v)}</Text>{v.ip_priv && <Text type="supporting">private {v.ip_priv}</Text>}</VStack>],
+        ...(admin ? [['Owner', v => <VStack><Text>{v.owner}</Text><Text type="supporting">on {v.node_name}</Text></VStack>]] : [])]} />
     </Page>
   );
 }
@@ -49,6 +66,7 @@ function Usage({ label, value, max, text }) {
 export function ServerDetail({ id, me }) {
   const ui = useUi();
   const admin = me.role === 'admin';
+  const [tab, setTab] = useState('overview');
   const load = useLoad(async () => {
     const v = await api(`/vms/${id}`);
     const up = ['active', 'unreachable'].includes(v.status) && (!v.suspended || admin);
@@ -62,10 +80,10 @@ export function ServerDetail({ id, me }) {
 
   const call = (path, method, body, message) => ui.run(async () => { await api(`/vms/${id}${path}`, method, body); if (message) ui.toast(message); load.reload(); });
   const ask = async (title, text, label, then) => { if (await ui.confirm(title, text, label)) await then(); };
-  const power = (action, label) => <Button key={action} label={label} isDisabled={!up || !!v.suspended} onClick={() => ui.run(async () => {
+  const power = (action, label) => ({ label, isDisabled: !up || !!v.suspended, onClick: () => ui.run(async () => {
     if (action === 'stop' && !await ui.confirm('Force power off?', 'Unsaved data in the server is lost.', 'Force off')) return;
     await call('/action', 'POST', { action }, `${action} sent`);
-  })} />;
+  }) });
   const openConsole = () => ui.run(async () => {
     const r = await api(`/vms/${id}/console`, 'POST');
     sessionStorage.setItem('con', JSON.stringify(r));
@@ -105,77 +123,93 @@ export function ServerDetail({ id, me }) {
   const used = (v.rx_total || 0) + (v.tx_total || 0);
   const state = v.suspended ? 'suspended' : v.status === 'active' && live.state === 'shut off' ? 'stopped' : v.status;
   return (
-    <Page title={v.name} status={<Status value={state} />} load={load} actions={<Button label="Back to list" href="#/vms" />}>
+    <Page title={v.name} load={load}
+      status={<HStack gap={3} wrap="wrap" align="center">
+        <Status value={state} /><Text type="code">{addresses(v)}</Text>
+        <Text color="secondary">{v.image_label}, {v.plan_name}</Text>
+      </HStack>}
+      actions={<>
+        <Button label="Open console" variant="primary" isDisabled={!up} onClick={openConsole} />
+        <DropdownMenu button={{ label: 'Power', isDisabled: !up || !!v.suspended }}
+          items={[power('start', 'Start'), power('shutdown', 'Shut down'), power('reboot', 'Reboot'), power('stop', 'Force off')]} />
+        <DropdownMenu button={{ label: 'Actions' }} items={[
+          { label: 'Reset password', isDisabled: !up, onClick: resetPassword },
+          { label: 'Rebuild', isDisabled: !(up || v.status === 'error'), onClick: rebuild },
+          ...(admin ? [
+            { label: 'Change plan', isDisabled: !up, onClick: changePlan },
+            { label: 'Re-verify', isDisabled: !up, onClick: () => call('/verify', 'POST') },
+            { label: v.suspended ? 'Unsuspend' : 'Suspend', onClick: () => call('/suspend', 'POST', { suspend: !v.suspended }) },
+            { type: 'divider' },
+            { label: 'Delete server', variant: 'destructive', onClick: remove },
+            ...(['deleting', 'error', 'unreachable', 'missing'].includes(v.status) ? [{ label: 'Force delete (node lost)', variant: 'destructive', onClick: forceDelete }] : []),
+          ] : []),
+        ]} />
+      </>}>
       {v.error && <Banner status="error" title={v.error} />}
-      <Panel title="Power and access">
-        <HStack gap={2} wrap="wrap">
-          {power('start', 'Start')}{power('shutdown', 'Shut down')}{power('reboot', 'Reboot')}{power('stop', 'Force off')}
-          <Button label="Open console" variant="primary" isDisabled={!up} onClick={openConsole} />
-          <Button label="Reset password" isDisabled={!up} onClick={resetPassword} />
-          <Button label="Rebuild" isDisabled={!(up || v.status === 'error')} onClick={rebuild} />
-        </HStack>
-        {!!v.needs_reboot && <Text color="secondary">New CPU and RAM values apply after a full stop and start.</Text>}
-      </Panel>
-      <Panel title="Details">
-        <MetadataList columns="multi">
-          <MetadataListItem label="IP address"><VStack><Text type="code">{addresses(v)}</Text>{v.ip_priv && <Text type="supporting">private {v.ip_priv}</Text>}</VStack></MetadataListItem>
-          <MetadataListItem label="Plan"><VStack><Text>{v.plan_name}</Text><Text type="supporting">{v.cores} vCPU, {v.ram} MB RAM, {v.disk} GB disk</Text></VStack></MetadataListItem>
-          <MetadataListItem label="Operating system"><Text>{v.image_label}</Text></MetadataListItem>
-          {admin && <MetadataListItem label="Owner"><VStack><Text>{v.owner}</Text><Text type="supporting">on {v.node_name}</Text></VStack></MetadataListItem>}
-        </MetadataList>
-      </Panel>
-      <Panel title="Usage">
-        <Grid columns={{ minWidth: 220 }} gap={5}>
-          <Usage label="CPU" value={live.cpu} max={1} text={live.cpu != null ? `${(live.cpu * 100).toFixed(0)}%` : '-'} />
-          <Usage label="RAM" value={live.mem} max={live.maxmem} text={live.mem != null ? `${bytes(live.mem)} / ${bytes(live.maxmem)}` : '-'} />
-          <Usage label="Disk on host" value={live.disk_used} max={live.disk_total} text={live.disk_used != null ? `${bytes(live.disk_used)} / ${bytes(live.disk_total)}` : '-'} />
-          <Usage label="Traffic this month" value={v.bandwidth_gb ? used : 0} max={v.bandwidth_gb ? v.bandwidth_gb * 1e9 : 1}
-            text={`${bytes(used)}${v.bandwidth_gb ? ` / ${v.bandwidth_gb} GB` : ''}${v.throttled ? ' (limited)' : ''}`} />
-        </Grid>
-      </Panel>
-      {up && <>
+      {!!v.needs_reboot && <Banner status="warning" title="New CPU and RAM values apply after a full stop and start." />}
+      {admin && v.job && ['stalled', 'failed_verify'].includes(v.job.state) && <Banner status="warning"
+        title={`${v.job.kind} stopped at step ${v.job.step}: ${v.job.error || v.job.state}`}
+        endContent={<HStack gap={2}>
+          <Small label="Retry" onClick={() => ui.run(async () => { await api(`/jobs/${v.job.id}/retry`, 'POST'); load.reload(); })} />
+          {v.job.kind === 'create' && <Small label="Roll back" onClick={() => ui.run(async () => { await api(`/jobs/${v.job.id}/rollback`, 'POST'); load.reload(); })} />}
+        </HStack>} />}
+      <TabList value={tab} onChange={setTab} hasDivider>
+        <Tab value="overview" label="Overview" />
+        <Tab value="firewall" label="Firewall" />
+        <Tab value="recovery" label="Snapshots and backups" />
+      </TabList>
+      {tab !== 'overview' && !up && <Text color="secondary">Available while the server is active.</Text>}
+      {tab === 'overview' && <Grid columns={{ minWidth: 320, max: 2 }} gap={8}>
+        <Panel title="Usage">
+          <VStack gap={4}>
+            <Usage label="CPU" value={live.cpu} max={1} text={live.cpu != null ? `${(live.cpu * 100).toFixed(0)}%` : '-'} />
+            <Usage label="RAM" value={live.mem} max={live.maxmem} text={live.mem != null ? `${bytes(live.mem)} / ${bytes(live.maxmem)}` : '-'} />
+            <Usage label="Disk on host" value={live.disk_used} max={live.disk_total} text={live.disk_used != null ? `${bytes(live.disk_used)} / ${bytes(live.disk_total)}` : '-'} />
+            <Usage label="Traffic this month" value={v.bandwidth_gb ? used : 0} max={v.bandwidth_gb ? v.bandwidth_gb * 1e9 : 1}
+              text={`${bytes(used)}${v.bandwidth_gb ? ` / ${v.bandwidth_gb} GB` : ''}${v.throttled ? ' (limited)' : ''}`} />
+          </VStack>
+        </Panel>
+        <Panel title="Configuration">
+          <MetadataList label={{ position: 'start', width: 140 }}>
+            <MetadataListItem label="Public IP"><Text type="code">{addresses(v)}</Text></MetadataListItem>
+            {v.ip_priv && <MetadataListItem label="Private IP"><Text type="code">{v.ip_priv}</Text></MetadataListItem>}
+            <MetadataListItem label="vCPU">{String(v.cores)}</MetadataListItem>
+            <MetadataListItem label="RAM">{`${v.ram} MB`}</MetadataListItem>
+            <MetadataListItem label="Disk">{`${v.disk} GB`}</MetadataListItem>
+            <MetadataListItem label="Operating system">{v.image_label}</MetadataListItem>
+            {admin && <MetadataListItem label="Owner">{v.owner}</MetadataListItem>}
+            {admin && <MetadataListItem label="Node">{v.node_name}</MetadataListItem>}
+            {admin && v.job && <MetadataListItem label="Last job">{`${v.job.kind}: ${v.job.state}`}</MetadataListItem>}
+          </MetadataList>
+        </Panel>
+      </Grid>}
+      {up && tab === 'firewall' && <>
         <Panel title="Inbound firewall" actions={<><Small label={fw.default_in === 'accept' ? 'Block everything else' : 'Allow everything else'} onClick={toggleDefault} /><Small label="Add rule" onClick={addRule} /></>}>
           <Rows data={fw.rules.map((r, row) => ({ ...r, row }))} id="row" empty="No rules." columns={[
             ['Action', r => <Text>{r.action === 'accept' ? 'Allow' : 'Block'}</Text>], ['Protocol', r => <Text>{r.proto.toUpperCase()}</Text>],
             ['Ports', r => <Text>{r.ports || 'All'}</Text>], ['Source', r => <Text>{r.source || 'Any'}</Text>],
-            ['', r => <Actions><Small label="Remove" onClick={() => call('/firewall', 'PUT', { default_in: fw.default_in, rules: fw.rules.filter((_, i) => i !== r.row) })} /></Actions>]]} />
+            ['', r => <RowMenu items={[['Remove', () => call('/firewall', 'PUT', { default_in: fw.default_in, rules: fw.rules.filter((_, i) => i !== r.row) })]]} />]]} />
           <Text color="secondary">Everything else is {fw.default_in === 'accept' ? 'allowed' : 'blocked'}.</Text>
         </Panel>
-        <Grid columns={{ minWidth: 420, max: 2 }} gap={4}>
+      </>}
+      {up && tab === 'recovery' && <>
+        <Grid columns={{ minWidth: 420, max: 2 }} gap={8}>
           <Panel title="Snapshots" actions={<Small label="Take snapshot" onClick={() => call('/snapshots', 'POST', {}, 'Snapshot started')} />}>
             <Rows data={snaps.map(name => ({ name }))} id="name" empty="No snapshots." columns={[
               ['Name', s => <Text type="code">{s.name}</Text>],
-              ['', s => <Actions>
-                <Small label="Revert" onClick={() => ui.run(() => ask('Revert to this snapshot?', 'Newer data on the disk is lost.', 'Revert', () => call(`/snapshots/${s.name}/revert`, 'POST')))} />
-                <Small label="Delete" variant="destructive" onClick={() => ui.run(() => ask('Delete snapshot?', s.name, 'Delete', () => call(`/snapshots/${s.name}`, 'DELETE')))} />
-              </Actions>]]} />
+              ['', s => <RowMenu items={[
+                ['Revert', () => ui.run(() => ask('Revert to this snapshot?', 'Newer data on the disk is lost.', 'Revert', () => call(`/snapshots/${s.name}/revert`, 'POST')))],
+                ['Delete', () => ui.run(() => ask('Delete snapshot?', s.name, 'Delete', () => call(`/snapshots/${s.name}`, 'DELETE'))), 'destructive']]} />]]} />
           </Panel>
           <Panel title="Backups" actions={<Small label="Back up now" onClick={() => call('/backups', 'POST', {}, 'Backup started')} />}>
             <Rows data={backups} id="name" empty="No backups." columns={[
               ['Name', b => <Text type="code">{b.name}</Text>], ['Size', b => <Text>{bytes(b.size)}</Text>],
-              ['', b => <Actions>
-                <Small label="Restore" onClick={() => ui.run(() => ask('Restore this backup?', 'The current disk and its snapshots are replaced.', 'Restore', () => call(`/backups/${b.name}/restore`, 'POST')))} />
-                <Small label="Delete" variant="destructive" onClick={() => ui.run(() => ask('Delete backup?', b.name, 'Delete', () => call(`/backups/${b.name}`, 'DELETE')))} />
-              </Actions>]]} />
+              ['', b => <RowMenu items={[
+                ['Restore', () => ui.run(() => ask('Restore this backup?', 'The current disk and its snapshots are replaced.', 'Restore', () => call(`/backups/${b.name}/restore`, 'POST')))],
+                ['Delete', () => ui.run(() => ask('Delete backup?', b.name, 'Delete', () => call(`/backups/${b.name}`, 'DELETE'))), 'destructive']]} />]]} />
           </Panel>
         </Grid>
       </>}
-      {admin && <Panel title="Administration">
-        <HStack gap={2} wrap="wrap">
-          <Button label={v.suspended ? 'Unsuspend' : 'Suspend'} onClick={() => call('/suspend', 'POST', { suspend: !v.suspended })} />
-          <Button label="Change plan" isDisabled={!up} onClick={changePlan} />
-          <Button label="Re-verify" isDisabled={!up} onClick={() => call('/verify', 'POST')} />
-          <Button label="Delete server" variant="destructive" onClick={remove} />
-          {['deleting', 'error', 'unreachable', 'missing'].includes(v.status) && <Button label="Force delete (node lost)" variant="destructive" onClick={forceDelete} />}
-        </HStack>
-        {v.job && <HStack gap={2} wrap="wrap" align="center">
-          <Text color="secondary">Last job: {v.job.kind}, step {v.job.step}, {v.job.state} {v.job.error || ''}</Text>
-          {['stalled', 'failed_verify'].includes(v.job.state) && <>
-            <Small label="Retry" onClick={() => ui.run(async () => { await api(`/jobs/${v.job.id}/retry`, 'POST'); load.reload(); })} />
-            {v.job.kind === 'create' && <Small label="Roll back" onClick={() => ui.run(async () => { await api(`/jobs/${v.job.id}/rollback`, 'POST'); load.reload(); })} />}
-          </>}
-        </HStack>}
-      </Panel>}
     </Page>
   );
 }

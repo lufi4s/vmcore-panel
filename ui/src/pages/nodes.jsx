@@ -5,7 +5,7 @@ import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { api, bytes } from '../api';
-import { Actions, Page, Panel, Rows, Small, Status, useLoad, useUi } from '../kit';
+import { Actions, Page, Panel, RowMenu, Rows, Small, Status, useLoad, useUi } from '../kit';
 
 const DISTRO = { ubuntu: 'Ubuntu', debian: 'Debian', almalinux: 'AlmaLinux', rocky: 'Rocky Linux' };
 const osName = k => { const [d, v] = k.split('-'); return `${DISTRO[d] || d} ${v}`; };
@@ -84,13 +84,14 @@ export function Nodes() {
           ['Name', n => <Text>{n.name}</Text>], ['Agent', n => <Text type="code">{n.url}</Text>], ['Bridge', n => <Text>{n.bridge}</Text>],
           ['Status', n => <Status value={n.enabled ? 'enabled' : 'disabled'} />],
           ['', n => <Actions>
-            <Small label="Health" onClick={() => health(n)} />
             <Small label="Fetch OS images" onClick={() => fetchImages(n)} />
-            <Small label={n.enabled ? 'Disable' : 'Enable'} onClick={() => ui.run(async () => { await api(`/nodes/${n.id}`, 'PUT', { enabled: !n.enabled }); load.reload(); })} />
-            <Small label="Delete" variant="destructive" onClick={() => ui.run(async () => {
-              if (await ui.confirm('Delete node?', n.name, 'Delete')) { await api(`/nodes/${n.id}`, 'DELETE'); load.reload(); }
-            })} />
-          </Actions>, 400]]} />
+            <RowMenu items={[
+              ['Health', () => health(n)],
+              [n.enabled ? 'Disable' : 'Enable', () => ui.run(async () => { await api(`/nodes/${n.id}`, 'PUT', { enabled: !n.enabled }); load.reload(); })],
+              ['Delete', () => ui.run(async () => {
+                if (await ui.confirm('Delete node?', n.name, 'Delete')) { await api(`/nodes/${n.id}`, 'DELETE'); load.reload(); }
+              }), 'destructive']]} />
+          </Actions>, 220]]} />
       </Panel>
       <Text color="secondary">On a new node run <Text type="code">install.sh --node-only</Text>; it prints the URL, key and certificate fingerprint to enter here.</Text>
     </Page>
@@ -106,11 +107,10 @@ export function Images() {
       <Rows data={load.data || []} empty='No images yet. Use "Fetch OS images" on the Nodes page.' columns={[
         ['Operating system', i => <Text>{i.label}</Text>], ['Key', i => <Text type="code">{i.key}</Text>], ['Node', i => <Text>{i.node_name}</Text>],
         ['Verified by', i => <Text>{i.verification}</Text>], ['Status', i => <Status value={i.enabled ? 'enabled' : 'disabled'} />],
-        ['', i => <Actions>
-          <Small label="Rename" onClick={() => ui.form({ title: 'Rename image', fields: [{ name: 'label', label: 'Label', value: i.label, req: 1 }],
-            submit: async d => { await api(`/images/${i.id}`, 'PUT', d); ui.close(); load.reload(); } })} />
-          <Small label={i.enabled ? 'Disable' : 'Enable'} onClick={() => put(i, { enabled: !i.enabled })} />
-        </Actions>]]} />
+        ['', i => <RowMenu items={[
+          ['Rename', () => ui.form({ title: 'Rename image', fields: [{ name: 'label', label: 'Label', value: i.label, req: 1 }],
+            submit: async d => { await api(`/images/${i.id}`, 'PUT', d); ui.close(); load.reload(); } })],
+          [i.enabled ? 'Disable' : 'Enable', () => put(i, { enabled: !i.enabled })]]} />]]} />
       <Text color="secondary">Windows templates are imported on the node with <Text type="code">vmagent.py images import-windows</Text> (see docs/WINDOWS.md).</Text>
     </Page>
   );

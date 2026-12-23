@@ -3,6 +3,8 @@ import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Divider } from '@astryxdesign/core/Divider';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
@@ -11,7 +13,7 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { Selector } from '@astryxdesign/core/Selector';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
-import { Table, proportional } from '@astryxdesign/core/Table';
+import { Table, pixel, proportional } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -148,29 +150,30 @@ export function Page({ title, actions, status, load, children }) {
   );
 }
 
+/* A page section: heading and rule, no box around it. */
 export function Panel({ title, actions, children }) {
   return (
-    <Card>
-      <VStack gap={3}>
-        <HStack justify="between" align="center" gap={2} wrap="wrap">
-          <Heading level={3}>{title}</Heading>
-          <HStack gap={2} wrap="wrap">{actions}</HStack>
-        </HStack>
-        {children}
-      </VStack>
-    </Card>
+    <VStack gap={3}>
+      <HStack justify="between" align="end" gap={2} wrap="wrap">
+        <Heading level={3}>{title}</Heading>
+        <HStack gap={2} wrap="wrap">{actions}</HStack>
+      </HStack>
+      <Divider />
+      {children}
+    </VStack>
   );
 }
 
-const FLOOR = { Name: 140, Email: 220, Owner: 220, 'IP address': 150, Source: 160, Detail: 200, 'Time (UTC)': 160, Agent: 200, Range: 220, '': 180 };
-const WIDE = { Email: 2, Owner: 2, Detail: 2, '': 2 };
+/* Narrowest a column may get. Its share of the width equals this floor, so the table only scrolls
+   when the floors together really do not fit. */
+const FLOOR = { Name: 130, Server: 180, Email: 200, Owner: 200, 'IP address': 140, Source: 140, Detail: 180, 'Time (UTC)': 160, Agent: 190, Range: 200, '': 64 };
 
 /* columns: [header, render(row), minimum width?] */
 export function Rows({ data, columns, empty, id = 'id' }) {
   return <Table data={data} hasHover idKey={id} emptyState={<EmptyState title={empty} isCompact />}
     columns={columns.map(([header, renderCell, min], i) => ({ key: header || `c${i}`, header, renderCell,
-      // a floor per column: on a narrow screen the table scrolls instead of breaking words apart
-      width: proportional(WIDE[header] || 1, { minWidth: min || FLOOR[header] || 110 }) }))} />;
+      // the action column is fixed; the others share what is left
+      width: header ? proportional(min || FLOOR[header] || 90, { minWidth: min || FLOOR[header] || 90 }) : pixel(min || FLOOR['']) }))} />;
 }
 
 const TONE = { active: 'success', running: 'success', online: 'success', enabled: 'success', free: 'success',
@@ -188,4 +191,7 @@ export function Status({ value, label }) {
 
 export const Small = ({ label, onClick, variant, isDisabled }) =>
   <Button size="sm" label={label} onClick={onClick} variant={variant} isDisabled={isDisabled} />;
-export const Actions = ({ children }) => <HStack gap={2} justify="end" wrap="wrap">{children}</HStack>;
+export const Actions = ({ children }) => <HStack gap={2} justify="end">{children}</HStack>;
+/* Row actions live in one menu: [label, onClick, 'destructive'?] */
+export const RowMenu = ({ items }) => <Actions><MoreMenu size="sm" alignment="end"
+  items={items.filter(Boolean).map(([label, onClick, variant]) => ({ label, onClick, variant }))} /></Actions>;

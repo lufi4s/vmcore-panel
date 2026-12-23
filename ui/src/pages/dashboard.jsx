@@ -1,18 +1,18 @@
 import { useEffect } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
-import { VStack } from '@astryxdesign/core/Stack';
+import { Link } from '@astryxdesign/core/Link';
+import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { api, bytes } from '../api';
 import { Page, Panel, Rows, Status, useLoad, useUi } from '../kit';
 
 export function Dashboard() {
   const ui = useUi();
-  const load = useLoad(async () => { const [d, u] = await Promise.all([api('/dashboard'), api('/update')]); return { d, u }; });
-  const { d, u } = load.data || {};
+  const load = useLoad(async () => { const [d, u, vms] = await Promise.all([api('/dashboard'), api('/update'), api('/vms')]); return { d, u, vms }; });
+  const { d, u, vms = [] } = load.data || {};
+  const broken = vms.filter(v => ['error', 'failed', 'unreachable', 'missing'].includes(v.status));
   useEffect(() => {                                       // the panel restarts while it updates: wait, then reload
     if (!u?.updating) return undefined;
     const t = setInterval(() => api('/update').then(x => x.updating || location.reload(), () => {}), 5000);
@@ -26,12 +26,17 @@ export function Dashboard() {
   return (
     <Page title="Dashboard" load={load}>
       {d && <>
-        <Grid columns={{ minWidth: 160 }} gap={3}>
-          {[['Virtual machines', d.vms], ['Customers', d.customers], ['IPs in use', d.ips_used], ['Subnets', d.subnets],
-            ['Servers in error', d.errors], ['Jobs needing attention', d.stalled_jobs]].map(([label, n]) => (
-            <Card key={label}><VStack gap={1}><Heading level={2}>{String(n)}</Heading><Text color="secondary">{label}</Text></VStack></Card>
+        <HStack gap={8} wrap="wrap">
+          {[['Virtual machines', d.vms, '#/vms'], ['Customers', d.customers, '#/users'], ['IPs in use', d.ips_used, '#/ippools'],
+            ['Jobs needing attention', d.stalled_jobs, '#/vms']].map(([label, n, href]) => (
+            <VStack key={label}><Heading level={2}>{String(n)}</Heading><Link href={href} color="secondary">{label}</Link></VStack>
           ))}
-        </Grid>
+        </HStack>
+        {!!broken.length && <Panel title="Needs attention">
+          <Rows data={broken} empty="Nothing." columns={[
+            ['Server', v => <Link href={`#/vms/${v.id}`} weight="semibold">{v.name}</Link>],
+            ['Problem', v => <Text>{v.error || v.status}</Text>, 260], ['Status', v => <Status value={v.status} />]]} />
+        </Panel>}
         <Panel title="Nodes">
           <Rows data={d.nodes} id="name" empty="No nodes yet. Add one on the Nodes page." columns={[
             ['Node', n => <Text>{n.name}</Text>],

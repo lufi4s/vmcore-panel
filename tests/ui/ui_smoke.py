@@ -45,7 +45,8 @@ with sync_playwright() as p:
 
     def delete_row(pg, text):
         row = pg.get_by_role("row", name=text)
-        row.get_by_role("button", name="Delete").click()
+        row.get_by_role("button", name="More options").click()
+        pg.get_by_role("menuitem", name="Delete").click()
         pg.get_by_role("alertdialog").get_by_role("button", name="Delete").click()
         row.wait_for(state="detached")
 
@@ -96,10 +97,10 @@ with sync_playwright() as p:
     page.goto(f"{URL}/#/vms")
     heading(page, "Virtual machines")
     page.wait_for_timeout(3000)
-    manage = page.get_by_role("link", name="Manage")
-    if manage.count():
-        manage.first.click()
-        page.get_by_role("heading", name="Power and access").wait_for()
+    servers = page.locator("td a")
+    if servers.count():
+        servers.first.click()
+        page.get_by_role("button", name="Open console").wait_for()
         page.screenshot(path=f"{SHOTS}/vm-detail.png", full_page=True)
         check("server page renders", True)
         button = page.get_by_role("button", name="Open console")

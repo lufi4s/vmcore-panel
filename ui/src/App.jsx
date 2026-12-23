@@ -7,6 +7,9 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
 import { VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
+import { Theme } from '@astryxdesign/core/theme';
+import { useMediaQuery } from '@astryxdesign/core/hooks';
+import { vmcoreTheme } from './theme/vmcore.js';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { api, setSignedIn } from './api';
 import { UiProvider, useUi } from './kit';
@@ -73,6 +76,8 @@ function Login({ onLogin }) {
 }
 
 function Shell({ me }) {
+  // the dark sidebar is for wide screens; on a phone it would only half-cover the top bar
+  const narrow = useMediaQuery('(max-width: 768px)');
   const ui = useUi();
   const admin = me.role === 'admin';
   const groups = admin ? ADMIN : CUSTOMER;
@@ -85,7 +90,8 @@ function Shell({ me }) {
   const Admin = admin ? ADMIN_PAGES[page] : null;
   const signOut = () => ui.run(async () => { await api('/logout', 'POST'); location.reload(); });
   return (
-    <AppShell contentPadding={6} height="auto" sideNav={
+    <AppShell contentPadding={6} height="auto" variant="section" sideNav={
+      <Theme theme={vmcoreTheme} mode={narrow ? 'system' : 'dark'}>
       <SideNav header={<SideNavHeading heading="VMCore" subheading={me.email} />}
         footer={
           <VStack gap={1}>
@@ -99,6 +105,7 @@ function Shell({ me }) {
           </SideNavSection>
         ))}
       </SideNav>
+      </Theme>
     }>
       {Admin ? <Admin key={`${page}/${arg}`} arg={arg} me={me} />
         : page === 'account' ? <Account me={me} />

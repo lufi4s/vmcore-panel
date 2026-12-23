@@ -2,7 +2,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { api } from '../api';
-import { Actions, Page, Panel, Rows, Small, useLoad, useUi } from '../kit';
+import { Page, Panel, RowMenu, Rows, useLoad, useUi } from '../kit';
 
 export function Email() {
   const ui = useUi();
@@ -52,9 +52,9 @@ export function Account({ me }) {
       <Panel title="API tokens" actions={<Button size="sm" label="Create token" onClick={create} />}>
         <Rows data={load.data || []} empty="No API tokens." columns={[
           ['Name', t => <Text>{t.name}</Text>], ['Created', t => <Text>{t.created}</Text>], ['Last used', t => <Text>{t.last_used || 'never'}</Text>],
-          ['', t => <Actions><Small label="Revoke" variant="destructive" onClick={() => ui.run(async () => {
+          ['', t => <RowMenu items={[['Revoke', () => ui.run(async () => {
             if (await ui.confirm('Revoke token?', t.name, 'Revoke')) { await api(`/tokens/${t.id}`, 'DELETE'); load.reload(); }
-          })} /></Actions>]]} />
+          }), 'destructive']]} />]]} />
         <Text color="secondary">Send a token as <Text type="code">{'Authorization: Bearer <token>'}</Text>. See docs/API.md.</Text>
       </Panel>
     </Page>

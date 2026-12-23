@@ -5,7 +5,7 @@ import { Link } from '@astryxdesign/core/Link';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { api, cap } from '../api';
-import { Actions, Page, Rows, Small, Status, useLoad, useUi } from '../kit';
+import { Page, RowMenu, Rows, Small, Status, useLoad, useUi } from '../kit';
 
 export function Plans() {
   const ui = useUi();
@@ -24,9 +24,9 @@ export function Plans() {
         ['Name', p => <Text>{p.name}</Text>], ['vCPU', p => <Text>{p.cores}</Text>], ['RAM', p => <Text>{p.ram} MB</Text>], ['Disk', p => <Text>{p.disk} GB</Text>],
         ['Speed', p => <Text>{p.net_mbps ? `${p.net_mbps} Mbps` : 'Unlimited'}</Text>],
         ['Traffic', p => <Text>{p.bandwidth_gb ? `${p.bandwidth_gb} GB` : 'Unlimited'}</Text>], ['Public', p => <Text>{p.public ? 'Yes' : 'No'}</Text>],
-        ['', p => <Actions><Small label="Edit" onClick={() => edit(p)} /><Small label="Delete" variant="destructive" onClick={() => ui.run(async () => {
+        ['', p => <RowMenu items={[['Edit', () => edit(p)], ['Delete', () => ui.run(async () => {
           if (await ui.confirm('Delete plan?', p.name, 'Delete')) { await api(`/plans/${p.id}`, 'DELETE'); load.reload(); }
-        })} /></Actions>]]} />
+        }), 'destructive']]} />]]} />
     </Page>
   );
 }
@@ -46,17 +46,16 @@ export function Users() {
         ['Name', u => <Text>{u.name}</Text>], ['Email', u => <Text>{u.email}</Text>], ['Role', u => <Text>{cap(u.role)}</Text>],
         ['Servers / limit', u => <Text>{u.vms} / {u.role === 'admin' ? '-' : u.vm_limit}</Text>],
         ['Status', u => u.active ? <Status value="enabled" label="Active" /> : <Status value="disabled" />],
-        ['', u => <Actions>
-          <Small label="Limit" onClick={() => ui.form({ title: 'Server limit', fields: [{ name: 'vm_limit', label: 'Maximum servers', type: 'number', value: u.vm_limit }],
-            submit: async d => { await put(u, d); ui.close(); load.reload(); } })} />
-          <Small label="Reset password" onClick={() => ui.run(async () => {
+        ['', u => <RowMenu items={[
+          ['Change server limit', () => ui.form({ title: 'Server limit', fields: [{ name: 'vm_limit', label: 'Maximum servers', type: 'number', value: u.vm_limit }],
+            submit: async d => { await put(u, d); ui.close(); load.reload(); } })],
+          ['Reset password', () => ui.run(async () => {
             if (await ui.confirm('Reset password?', u.email, 'Reset', 'primary')) { const r = await put(u, { reset_password: true }); ui.secret('New password', [`Password: ${r.password}`]); }
-          })} />
-          <Small label={u.active ? 'Disable' : 'Enable'} onClick={() => ui.run(async () => { await put(u, { active: !u.active }); load.reload(); })} />
-          <Small label="Delete" variant="destructive" onClick={() => ui.run(async () => {
+          })],
+          [u.active ? 'Disable' : 'Enable', () => ui.run(async () => { await put(u, { active: !u.active }); load.reload(); })],
+          ['Delete', () => ui.run(async () => {
             if (await ui.confirm('Delete user?', u.email, 'Delete')) { await api(`/users/${u.id}`, 'DELETE'); load.reload(); }
-          })} />
-        </Actions>, 390]]} />
+          }), 'destructive']]} />]]} />
     </Page>
   );
 }
@@ -85,9 +84,9 @@ function PoolList() {
         ['Gateway', s => <Text type="code">{s.gateway || '-'}</Text>], ['Range', s => <Text type="code">{s.range_start || 'auto'} - {s.range_end || 'auto'}</Text>],
         ['Node', s => <Text>{s.node_name || 'any'}</Text>], ['Bridge / VLAN', s => <Text>{s.bridge || 'node default'}{s.vlan ? ` / VLAN ${s.vlan}` : ''}</Text>],
         ['Used', s => <Text>{s.used} / {s.total}</Text>],
-        ['', s => <Actions><Small label="Delete" variant="destructive" onClick={() => ui.run(async () => {
+        ['', s => <RowMenu items={[['Delete', () => ui.run(async () => {
           if (await ui.confirm('Delete subnet?', s.name, 'Delete')) { await api(`/subnets/${s.id}`, 'DELETE'); load.reload(); }
-        })} /></Actions>]]} />
+        }), 'destructive']]} />]]} />
     </Page>
   );
 }
@@ -108,7 +107,7 @@ function PoolAddresses({ sid }) {
         <Rows data={r.ips} id="ip" empty="No addresses." columns={[
           ['Address', i => <Text type="code">{i.ip}</Text>], ['Status', i => <Status value={i.status} />],
           ['Used by', i => <Text>{i.status === 'used' ? i.vm_name || 'VM' : i.note || ''}</Text>],
-          ['', i => i.status === 'reserved' ? <Actions><Small label="Release" onClick={() => ui.run(async () => { await api(`/ips/${i.ip_id}`, 'DELETE'); load.reload(); })} /></Actions> : null]]} />
+          ['', i => i.status === 'reserved' ? <RowMenu items={[['Release', () => ui.run(async () => { await api(`/ips/${i.ip_id}`, 'DELETE'); load.reload(); })]]} /> : null]]} />
         <HStack gap={2} align="center">
           <Text>Page {page + 1} of {r.pages}</Text>
           <Small label="Previous" isDisabled={!page} onClick={() => setPage(page - 1)} />

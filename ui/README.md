@@ -4,3 +4,5 @@ React with the [Astryx](https://github.com/meta/astryx) design system. Conventio
 
     npm ci
     npm run build     # writes ../panel/static/app, which is committed: the server needs no Node
+
+Colours, type and component looks live in `src/theme/vmcore.ts`; `npm run build` compiles it.
