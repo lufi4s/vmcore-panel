@@ -41,9 +41,9 @@ with sync_playwright() as p:
         pg.wait_for_selector("#nav h1")
 
     login(page, CRED["Admin"], CRED["Password"])
-    for route, heading in (("dashboard", "Dashboard"), ("vms", "Virtual Machines"), ("users", "Users"), ("plans", "Plans"),
-                           ("ippools", "IP Pools & Subnets"), ("images", "OS Template Library"), ("nodes", "Nodes"),
-                           ("audit", "Audit Log"), ("account", "Account")):
+    for route, heading in (("dashboard", "Dashboard"), ("vms", "Virtual machines"), ("users", "Users"), ("plans", "Plans"),
+                           ("ippools", "IP pools"), ("images", "OS templates"), ("nodes", "Nodes"),
+                           ("audit", "Audit log"), ("account", "Account")):
         page.goto(f"{URL}/#/{route}")
         page.wait_for_selector(f"#main h2:has-text('{heading}')")
         check(f"admin page: {route}", True)
@@ -79,7 +79,7 @@ with sync_playwright() as p:
     check("customer menu has no admin pages", "Nodes" not in cust.locator("#nav").inner_text())
 
     page.goto(f"{URL}/#/vms")
-    page.wait_for_selector("#main h2:has-text('Virtual Machines')")
+    page.wait_for_selector("#main h2:has-text('Virtual machines')")
     if page.locator("#main a:has-text('Manage')").count():
         page.locator("#main a:has-text('Manage')").first.click()
         page.wait_for_selector("#main h3:has-text('Power and access')")

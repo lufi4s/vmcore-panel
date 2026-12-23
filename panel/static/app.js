@@ -17,48 +17,59 @@ function toast(msg, err) {
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
 const bytes = n => n == null ? '-' : n > 2**30 ? (n/2**30).toFixed(1)+' GB' : (n/2**20).toFixed(0)+' MB';
 const dur = s => s == null ? '-' : s > 86400 ? Math.floor(s/86400)+'d '+Math.floor(s%86400/3600)+'h' : Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m';
-const pill = s => `<span class="pill ${esc(s)}">${esc(s)}</span>`;
+const cap = s => { const t = String(s ?? '').replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+const pill = (s, label) => `<span class="pill ${esc(s)}">${esc(label ?? cap(s))}</span>`;
 
 // ---- modal / forms --------------------------------------------------------
 function closeModal() { $('#modal').style.display = 'none'; }
 $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
 function field(f) {
-  const v = f.value ?? '';
+  const v = f.value ?? '', id = 'f-' + f.name;
+  if (f.type === 'checkbox') return `<label class="check"><input type="checkbox" name="${f.name}" ${v ? 'checked' : ''}>${esc(f.label)}</label>`;
   let inp;
-  if (f.type === 'select') inp = `<select name="${f.name}" ${f.req ? 'required' : ''}>${(f.options || []).map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(v) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
-  else if (f.type === 'textarea') inp = `<textarea name="${f.name}" rows="3">${esc(v)}</textarea>`;
-  else if (f.type === 'checkbox') inp = `<input type="checkbox" name="${f.name}" ${v ? 'checked' : ''} style="width:auto">`;
-  else inp = `<input name="${f.name}" type="${f.type || 'text'}" value="${esc(v)}" placeholder="${esc(f.ph || '')}" ${f.req ? 'required' : ''} autocomplete="off">`;
-  return `<label>${esc(f.label)}</label>${inp}`;
+  if (f.type === 'select') inp = `<select id="${id}" name="${f.name}" ${f.req ? 'required' : ''}>${(f.options || []).map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(v) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+  else if (f.type === 'textarea') inp = `<textarea id="${id}" name="${f.name}" rows="3">${esc(v)}</textarea>`;
+  else inp = `<input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${esc(v)}" placeholder="${esc(f.ph || '')}" ${f.req ? 'required' : ''} autocomplete="off">`;
+  return `<label for="${id}">${esc(f.label)}</label>${inp}`;
 }
 function form(title, fields, submit, btn = 'Save', onchange) {
-  $('#mbox').innerHTML = `<h2>${esc(title)}</h2><form>${fields.map(field).join('')}
-    <div class="row" style="margin-top:18px"><button class="pri">${esc(btn)}</button><button type="button" class="cancel">Cancel</button></div></form>`;
+  $('#mbox').innerHTML = `<h2>${esc(title)}</h2><form class="body">${fields.map(field).join('')}
+    <div class="foot"><button type="button" class="cancel">Cancel</button><button class="pri">${esc(btn)}</button></div></form>`;
   $('#modal').style.display = 'flex';
-  const f = $('#mbox form');
+  const f = $('#mbox form'), go = f.querySelector('button.pri');
   f.querySelector('.cancel').onclick = closeModal;
   if (onchange) f.addEventListener('change', () => onchange(f));
+  f.querySelector('input,select,textarea')?.focus();
   f.onsubmit = run(async e => {
     e.preventDefault();
     const d = {}; fields.forEach(x => { const el = f.elements[x.name]; d[x.name] = x.type === 'checkbox' ? el.checked : el.value; });
-    await submit(d);
+    go.disabled = true;                                   // a slow request must not be sent twice
+    try { await submit(d); } finally { go.disabled = false; }
   });
 }
-function secretBox(title, lines) {
-  $('#mbox').innerHTML = `<h2>${esc(title)}</h2><div class="card mono" style="user-select:all">${lines.map(l => esc(l)).join('<br>')}</div>
-    <p class="mut">This password is shown only once. Copy it now.</p><button class="pri" onclick="closeModal()">Done</button>`;
+function secretBox(title, lines, note = 'This is shown only once. Copy it now.') {
+  $('#mbox').innerHTML = `<h2>${esc(title)}</h2><div class="body"><div class="card mono" style="user-select:all">${lines.map(l => esc(l)).join('<br>')}</div>
+    ${note ? `<p class="mut">${esc(note)}</p>` : ''}<div class="foot"><button type="button" class="copy">Copy</button><button type="button" class="pri done">Done</button></div></div>`;
   $('#modal').style.display = 'flex';
+  $('#mbox .done').onclick = closeModal;
+  $('#mbox .copy').onclick = run(async () => { await navigator.clipboard.writeText(lines.join('\n')); toast('Copied'); });
 }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
 // ---- layout / router --------------------------------------------------------
-const ADMIN = [['dashboard','Dashboard'],['vms','Virtual Machines'],['users','Users'],['plans','Plans'],['ippools','IP Pools'],['images','OS Templates'],['nodes','Nodes'],['email','Email'],['audit','Audit Log'],['account','Account']];
-const CUST = [['vms','My Servers'],['account','Account']];
+const ADMIN = [['', [['dashboard','Dashboard']]], ['Compute', [['vms','Virtual machines'],['images','OS templates'],['nodes','Nodes']]],
+  ['Network', [['ippools','IP pools']]], ['Customers', [['users','Users'],['plans','Plans']]], ['System', [['email','Email'],['audit','Audit log'],['account','Account']]]];
+const CUST = [['', [['vms','My servers'],['account','Account']]]];
 const isAdmin = () => me.role === 'admin';
 function layout() {
-  const pages = isAdmin() ? ADMIN : CUST;
-  const cur = (location.hash.slice(2) || pages[0][0]).split('/')[0];
-  $('#nav').innerHTML = `<h1>VMCore</h1>` + pages.map(p => `<a href="#/${p[0]}" class="${cur === p[0] ? 'on' : ''}">${p[1]}</a>`).join('') +
-    `<div class="sp"></div><div class="mut" style="padding:6px 10px">${esc(me.email)}</div><a id="out">Sign out</a>`;
+  const groups = isAdmin() ? ADMIN : CUST;
+  const cur = (location.hash.slice(2) || groups[0][1][0][0]).split('/')[0];
+  $('#nav').classList.remove('open');
+  $('#nav').innerHTML = `<div class="top"><h1 class="brand"><i></i>VMCore</h1><button type="button" id="menu">Menu</button></div>` + groups.map(([name, pages]) => (name ? `<div class="group">${name}</div>` : '') +
+      pages.map(p => `<a href="#/${p[0]}" class="${cur === p[0] ? 'on' : ''}">${p[1]}</a>`).join('')).join('') +
+    `<div class="sp"></div><div class="who" title="${esc(me.email)}">${esc(me.email)}</div><a id="out">Sign out</a>`;
+  document.title = (groups.flatMap(g => g[1]).find(p => p[0] === cur)?.[1] || 'VMCore') + ' - VMCore';
+  $('#menu').onclick = () => $('#nav').classList.toggle('open');
   $('#out').onclick = async () => { await api('/logout', 'POST'); location.reload(); };
   if (isAdmin()) api('/update').then(u => {
     if ((u.available || u.updating) && !$('#upd')) $('#nav .sp').insertAdjacentHTML('afterend',
@@ -70,24 +81,27 @@ function updateCard(u) {
   const text = u.updating ? 'Updating now. The panel restarts during the update; this page reloads when it is done.'
     : u.available ? `New version ${v(u.latest.commit)}: ${esc(u.latest.message)}`
     : u.error ? esc(u.error) : u.current ? 'Up to date.' : 'Installed version is unknown (not installed from git).';
-  return `<div class="card"><div class="row sb"><div><h3 style="margin-top:0">Panel version ${v(u.current)}</h3><p class="mut">${text}</p>` +
-    (u.failed && !u.updating ? '<p style="color:var(--err)">The last update failed. See /root/vmcore/logs/update.log on the server.</p>' : '') +
-    `</div><div class="row">${btn('check', 'Check for updates', '', 'sm', u.updating)}${btn('update', 'Update now', '', 'pri', u.updating || !u.available)}</div></div></div>`;
+  return panel(`Panel version <span class="mono">${v(u.current)}</span>`,
+    btn('check', 'Check for updates', '', 'sm', u.updating) + btn('update', 'Update now', '', 'sm pri', u.updating || !u.available),
+    `<p class="mut">${text}</p>` + (u.failed && !u.updating ? '<p class="bad">The last update failed. See /root/vmcore/logs/update.log on the server.</p>' : ''));
 }
 async function route() {
   clearTimeout(timer); closeModal(); $('#main').onclick = null;
   layout();
   const [page, arg] = (location.hash.slice(2) || (isAdmin() ? 'dashboard' : 'vms')).split('/');
   const fn = P[page] || P.vms;
-  try { await fn(arg); } catch (e) { $('#main').innerHTML = `<div class="card">${esc(e.message)}</div>`; }
+  try { await fn(arg); } catch (e) { $('#main').innerHTML = `<div class="card alert">${esc(e.message)}</div>`; }
 }
 window.addEventListener('hashchange', route);
 const main = html => $('#main').innerHTML = html;
 const poll = fn => { clearTimeout(timer); timer = setTimeout(run(fn), 4000); };
 const clicks = fn => $('#main').onclick = run(async e => { const b = e.target.closest('[data-a]'); if (b) await fn(b.dataset.a, b.dataset.id, b); });
 const btn = (a, label, id = '', cls = 'sm', off = false) => `<button class="${cls}" data-a="${a}" data-id="${esc(id)}" ${off ? 'disabled' : ''}>${esc(label)}</button>`;
-const table = (heads, rowsHtml, empty) => `<div class="card"><table><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr>${rowsHtml || `<tr><td colspan="${heads.length}" class="mut">${empty}</td></tr>`}</table></div>`;
-const title = (t, right = '') => `<div class="row sb"><h2>${esc(t)}</h2><div class="row">${right}</div></div>`;
+const table = (heads, rowsHtml, empty) => `<div class="card flush"><div class="tw"><table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead>
+  <tbody>${rowsHtml || `<tr><td colspan="${heads.length}" class="empty">${empty}</td></tr>`}</tbody></table></div></div>`;
+const panel = (heading, actions, body, flush) => `<section class="card flush"><header><h3>${heading}</h3><div class="row">${actions}</div></header>${flush ? `<div class="tw">${body}</div>` : `<div class="body">${body}</div>`}</section>`;
+const title = (t, right = '', sub = '') => `<div class="head"><div><h2>${esc(t)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div><div class="row">${right}</div></div>`;
+const rows = (list, fn, empty) => `<table><tbody>${list.map(fn).join('') || `<tr><td class="empty">${empty}</td></tr>`}</tbody></table>`;
 const planLabel = p => `${p.name} - ${p.cores} vCPU, ${p.ram} MB, ${p.disk} GB`;
 const uniqueOS = images => [...new Map(images.map(i => [i.key, i.label])).entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, {numeric: true}));
 
@@ -95,10 +109,10 @@ const P = {};
 
 P.dashboard = async () => {
   const [d, u] = await Promise.all([api('/dashboard'), api('/update')]);
-  const stat = (n, label, warn) => `<div class="card stat"><b style="color:${warn && n ? 'var(--err)' : 'inherit'}">${n}</b><span>${label}</span></div>`;
-  main(title('Dashboard') + updateCard(u) + `<div class="grid">${stat(d.vms, 'Virtual machines')}${stat(d.customers, 'Customers')}${stat(d.ips_used, 'IPs in use')}${stat(d.subnets, 'Subnets')}${stat(d.errors, 'VMs in error', 1)}${stat(d.stalled_jobs, 'Jobs needing attention', 1)}</div>` +
-    table(['Node', 'Status', 'CPUs', 'Memory', 'Disk free', 'KVM'], d.nodes.map(n => `<tr><td>${esc(n.name)}</td><td>${pill(n.online ? 'running' : 'error')} <span class="mut">${esc(n.error || '')}</span></td>
-      <td>${n.online ? n.cpus : '-'}</td><td>${n.online ? bytes(n.mem_total) : '-'}</td><td>${n.online ? bytes(n.disk_free) + ' / ' + bytes(n.disk_total) : '-'}</td><td>${n.online ? (n.kvm ? 'yes' : 'NO') : '-'}</td></tr>`).join(''), 'No nodes yet.'));
+  const stat = (n, label, warn) => `<div><b class="${warn && n ? 'bad' : ''}">${n}</b><span>${label}</span></div>`;
+  main(title('Dashboard') + `<div class="stats">${stat(d.vms, 'Virtual machines')}${stat(d.customers, 'Customers')}${stat(d.ips_used, 'IPs in use')}${stat(d.subnets, 'Subnets')}${stat(d.errors, 'Servers in error', 1)}${stat(d.stalled_jobs, 'Jobs needing attention', 1)}</div>` +
+    table(['Node', 'Status', 'CPUs', 'Memory', 'Disk free', 'KVM'], d.nodes.map(n => `<tr><td>${esc(n.name)}</td><td>${n.online ? pill('online') : pill('offline')}${n.error ? `<div class="sub">${esc(n.error)}</div>` : ''}</td>
+      <td>${n.online ? n.cpus : '-'}</td><td>${n.online ? bytes(n.mem_total) : '-'}</td><td>${n.online ? bytes(n.disk_free) + ' of ' + bytes(n.disk_total) : '-'}</td><td>${n.online ? (n.kvm ? 'Yes' : '<span class="bad">No</span>') : '-'}</td></tr>`).join(''), 'No nodes yet. Add one on the Nodes page.') + updateCard(u));
   const waitForUpdate = () => { clearTimeout(timer); timer = setTimeout(async () => {
     try { if (!(await api('/update')).updating) return location.reload(); } catch (e) { /* panel is restarting */ }
     waitForUpdate();
@@ -143,7 +157,7 @@ async function watchSync(ns, started) {
     const el = $(`#sync-${n.id}`);
     if (!el) return;                       // the user left the page
     if (s.running || el.firstChild || n.id == started)
-      el.innerHTML = `<div class="card"><h3 style="margin-top:0">OS images on ${esc(n.name)}</h3>${syncView(s)}</div>`;
+      el.innerHTML = panel(`OS images on ${esc(n.name)}`, '', syncView(s));
     busy = busy || s.running;
   }
   clearTimeout(timer);
@@ -152,9 +166,9 @@ async function watchSync(ns, started) {
 
 P.nodes = async () => {
   const ns = await api('/nodes');
-  main(title('Nodes', btn('add', 'Add node', '', 'pri')) + ns.map(n => `<div id="sync-${n.id}"></div>`).join('') + table(['Name', 'Agent', 'Bridge', 'Enabled', ''],
-    ns.map(n => `<tr><td>${esc(n.name)}</td><td class="mono">${esc(n.url)}</td><td>${esc(n.bridge)}</td><td>${n.enabled ? 'yes' : 'no'}</td>
-    <td class="row">${btn('health', 'Health', n.id)}${btn('sync', 'Fetch OS images', n.id)}${btn('tog', n.enabled ? 'Disable' : 'Enable', n.id)}${btn('del', 'Delete', n.id, 'sm danger')}</td></tr>`).join(''), 'No nodes.') +
+  main(title('Nodes', btn('add', 'Add node', '', 'pri')) + ns.map(n => `<div id="sync-${n.id}"></div>`).join('') + table(['Name', 'Agent', 'Bridge', 'Status', ''],
+    ns.map(n => `<tr><td>${esc(n.name)}</td><td class="mono">${esc(n.url)}</td><td>${esc(n.bridge)}</td><td>${n.enabled ? pill('enabled') : pill('disabled')}</td>
+    <td><div class="row end">${btn('health', 'Health', n.id)}${btn('sync', 'Fetch OS images', n.id)}${btn('tog', n.enabled ? 'Disable' : 'Enable', n.id)}${btn('del', 'Delete', n.id, 'sm danger')}</div></td></tr>`).join(''), 'No nodes yet.') +
     `<p class="mut">On a new node run <span class="mono">install.sh --node-only</span>; it prints the URL, key and certificate fingerprint to enter here.</p>`);
   watchSync(ns);
   clicks(async (a, id) => {
@@ -163,7 +177,7 @@ P.nodes = async () => {
       {name:'bridge',label:'Default bridge',value:'br0',req:1},{name:'ram_ratio',label:'RAM overcommit ratio',value:'1.0'},{name:'cpu_ratio',label:'vCPU overcommit ratio',value:'4'},
       {name:'disk_reserve_gb',label:'Disk reserve (GB)',value:'20'},{name:'verify_mode',label:'Guest verification',type:'select',options:[['tcp','Require SSH/RDP to answer'],['none','Skip (shown as unverified)']]}],
       async d => { await api('/nodes', 'POST', d); closeModal(); P.nodes(); }, 'Add');
-    if (a === 'health') { const h = await api(`/nodes/${id}/health`); secretBox('Node health', [`KVM: ${h.kvm ? 'available' : 'NOT AVAILABLE'}`, `libvirt: ${h.libvirt ? 'ok' : 'FAILED'}`, `CPUs: ${h.cpus}`, `Memory: ${bytes(h.mem_total)}`, `Disk free: ${bytes(h.disk_free)}`, `Bridges: ${h.bridges.join(', ')}`, `VLAN support: ${h.vlan ? 'yes' : 'no parent interface configured'}`]); }
+    if (a === 'health') { const h = await api(`/nodes/${id}/health`); secretBox('Node health', [`KVM: ${h.kvm ? 'available' : 'NOT AVAILABLE'}`, `libvirt: ${h.libvirt ? 'ok' : 'FAILED'}`, `CPUs: ${h.cpus}`, `Memory: ${bytes(h.mem_total)}`, `Disk free: ${bytes(h.disk_free)}`, `Bridges: ${h.bridges.join(', ')}`, `VLAN support: ${h.vlan ? 'yes' : 'no parent interface configured'}`], ''); }
     if (a === 'sync') { const r = await api(`/nodes/${id}/sync-images`, 'POST'); toast(r.running ? 'Image download started on the node; it can take several minutes.' : 'Image list refreshed'); await watchSync(ns, id); }
     if (a === 'tog') { await api(`/nodes/${id}`, 'PUT', {enabled: !ns.find(n => n.id == id).enabled}); P.nodes(); }
     if (a === 'del' && confirm('Delete node?')) { await api(`/nodes/${id}`, 'DELETE'); P.nodes(); }
@@ -172,9 +186,9 @@ P.nodes = async () => {
 
 P.images = async () => {
   const im = await api('/images');
-  main(title('OS Template Library') + table(['Operating system', 'Key', 'Node', 'Verified by', 'Enabled', ''],
-    im.map(i => `<tr><td>${esc(i.label)}</td><td class="mono">${esc(i.key)}</td><td>${esc(i.node_name)}</td><td>${esc(i.verification)}</td><td>${i.enabled ? 'yes' : 'no'}</td>
-    <td class="row">${btn('ren', 'Rename', i.id)}${btn('tog', i.enabled ? 'Disable' : 'Enable', i.id)}</td></tr>`).join(''), 'No images yet. Use "Fetch OS images" on the Nodes page.') +
+  main(title('OS templates') + table(['Operating system', 'Key', 'Node', 'Verified by', 'Status', ''],
+    im.map(i => `<tr><td>${esc(i.label)}</td><td class="mono">${esc(i.key)}</td><td>${esc(i.node_name)}</td><td>${esc(i.verification)}</td><td>${i.enabled ? pill('enabled') : pill('disabled')}</td>
+    <td><div class="row end">${btn('ren', 'Rename', i.id)}${btn('tog', i.enabled ? 'Disable' : 'Enable', i.id)}</div></td></tr>`).join(''), 'No images yet. Use "Fetch OS images" on the Nodes page.') +
     `<p class="mut">Windows templates are imported on the node with <span class="mono">vmagent.py images import-windows</span> (see docs/WINDOWS.md).</p>`);
   clicks(async (a, id) => {
     const i = im.find(x => x.id == id);
@@ -190,8 +204,8 @@ P.plans = async () => {
     {name:'net_mbps',label:'Port speed limit, Mbps (0 = unlimited)',value:p?.net_mbps ?? 0,type:'number'},{name:'bandwidth_gb',label:'Monthly traffic, GB (0 = unlimited; over limit = 1 Mbps)',value:p?.bandwidth_gb ?? 0,type:'number'},
     {name:'iops',label:'Disk IOPS limit (0 = unlimited)',value:p?.iops ?? 0,type:'number'},{name:'public',label:'Customers can order this plan',type:'checkbox',value:p ? p.public : 1}];
   main(title('Plans', btn('add', 'Create plan', '', 'pri')) + table(['Name', 'vCPU', 'RAM', 'Disk', 'Speed', 'Traffic', 'Public', ''],
-    ps.map(p => `<tr><td>${esc(p.name)}</td><td>${p.cores}</td><td>${p.ram} MB</td><td>${p.disk} GB</td><td>${p.net_mbps || 'unlimited'}</td><td>${p.bandwidth_gb ? p.bandwidth_gb + ' GB' : 'unlimited'}</td><td>${p.public ? 'yes' : 'no'}</td>
-    <td class="row">${btn('edit', 'Edit', p.id)}${btn('del', 'Delete', p.id, 'sm danger')}</td></tr>`).join(''), 'No plans.'));
+    ps.map(p => `<tr><td>${esc(p.name)}</td><td>${p.cores}</td><td>${p.ram} MB</td><td>${p.disk} GB</td><td>${p.net_mbps ? p.net_mbps + ' Mbps' : 'Unlimited'}</td><td>${p.bandwidth_gb ? p.bandwidth_gb + ' GB' : 'Unlimited'}</td><td>${p.public ? 'Yes' : 'No'}</td>
+    <td><div class="row end">${btn('edit', 'Edit', p.id)}${btn('del', 'Delete', p.id, 'sm danger')}</div></td></tr>`).join(''), 'No plans yet.'));
   clicks(async (a, id) => {
     if (a === 'add') form('Create plan', fields(), async d => { await api('/plans', 'POST', d); closeModal(); P.plans(); }, 'Create');
     if (a === 'edit') form('Edit plan', fields(ps.find(p => p.id == id)), async d => { await api(`/plans/${id}`, 'PUT', d); closeModal(); P.plans(); });
@@ -202,10 +216,10 @@ P.plans = async () => {
 P.ippools = async arg => {
   if (arg) return ipDetail(arg);
   const [ss, ns] = await Promise.all([api('/subnets'), api('/nodes')]);
-  main(title('IP Pools & Subnets', btn('add', 'Add subnet', '', 'pri')) + table(['Name', 'CIDR', 'Gateway', 'Range', 'Node', 'Bridge / VLAN', 'Used', ''],
-    ss.map(s => `<tr><td><a href="#/ippools/${s.id}">${esc(s.name)}</a>${s.problem ? `<div style="color:var(--err)">Not used: ${esc(s.problem)}</div>` : ''}</td><td class="mono">${esc(s.cidr)}</td><td class="mono">${esc(s.gateway || '-')}</td>
+  main(title('IP pools', btn('add', 'Add subnet', '', 'pri')) + table(['Name', 'CIDR', 'Gateway', 'Range', 'Node', 'Bridge / VLAN', 'Used', ''],
+    ss.map(s => `<tr><td><a href="#/ippools/${s.id}">${esc(s.name)}</a>${s.problem ? `<div class="bad">Not used: ${esc(s.problem)}</div>` : ''}</td><td class="mono">${esc(s.cidr)}</td><td class="mono">${esc(s.gateway || '-')}</td>
     <td class="mono">${esc(s.range_start || 'auto')} - ${esc(s.range_end || 'auto')}</td><td>${esc(s.node_name || 'any')}</td><td>${esc(s.bridge || 'node default')}${s.vlan ? ' / VLAN ' + s.vlan : ''}</td><td>${s.used} / ${s.total}</td>
-    <td class="row">${btn('del', 'Delete', s.id, 'sm danger')}</td></tr>`).join(''), 'No subnets yet.'));
+    <td><div class="row end">${btn('del', 'Delete', s.id, 'sm danger')}</div></td></tr>`).join(''), 'No subnets yet.'));
   clicks(async (a, id) => {
     if (a === 'add') form('Add subnet / IP pool', [
       {name:'name',label:'Name',req:1,ph:'Public IPv4'},{name:'cidr',label:'Subnet (CIDR)',req:1,ph:'203.0.113.0/24'},{name:'gateway',label:'Gateway',ph:'203.0.113.1'},
@@ -234,9 +248,9 @@ async function ipDetail(sid, page = 0) {
 
 P.users = async () => {
   const us = await api('/users');
-  main(title('Users', btn('add', 'Add user', '', 'pri')) + table(['Name', 'Email', 'Role', 'Servers / limit', 'Active', ''],
-    us.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${u.vms} / ${u.role === 'admin' ? '-' : u.vm_limit}</td><td>${u.active ? 'yes' : 'disabled'}</td>
-    <td class="row">${btn('lim', 'Limit', u.id)}${btn('pw', 'Reset password', u.id)}${btn('act', u.active ? 'Disable' : 'Enable', u.id)}${btn('del', 'Delete', u.id, 'sm danger')}</td></tr>`).join(''), 'No users.'));
+  main(title('Users', btn('add', 'Add user', '', 'pri')) + table(['Name', 'Email', 'Role', 'Servers / limit', 'Status', ''],
+    us.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${cap(u.role)}</td><td>${u.vms} / ${u.role === 'admin' ? '-' : u.vm_limit}</td><td>${u.active ? pill('enabled', 'Active') : pill('disabled')}</td>
+    <td><div class="row end">${btn('lim', 'Limit', u.id)}${btn('pw', 'Reset password', u.id)}${btn('act', u.active ? 'Disable' : 'Enable', u.id)}${btn('del', 'Delete', u.id, 'sm danger')}</div></td></tr>`).join(''), 'No users.'));
   clicks(async (a, id) => {
     const u = us.find(x => x.id == id);
     if (a === 'add') form('Add user', [{name:'name',label:'Name'},{name:'email',label:'Email',type:'email',req:1},{name:'role',label:'Role',type:'select',options:[['customer','Customer'],['admin','Administrator']]},
@@ -251,8 +265,8 @@ P.users = async () => {
 
 P.email = async () => {
   const c = await api('/settings/email');
-  main(title('Email', btn('edit', 'SMTP settings', '', 'pri') + (c.configured ? btn('test', 'Send test email') : '')) +
-    `<div class="card">${c.configured ? `Sending through <b>${esc(c.host)}:${c.port}</b> as <b>${esc(c.user)}</b>.` : 'Email is not set up yet.'}
+  main(title('Email', (c.configured ? btn('test', 'Send test email', '', '') : '') + btn('edit', 'SMTP settings', '', 'pri')) +
+    `<div class="card"><p>${c.configured ? `Sending through <b>${esc(c.host)}:${c.port}</b> as <b>${esc(c.user)}</b>.` : 'Email is not set up yet.'}</p>
     <p class="mut">Customers get an email when a new server is ready. Passwords are never emailed. For Gmail use an app password, not the account password.</p></div>`);
   clicks(async a => {
     if (a === 'edit') form('SMTP settings', [{name:'host',label:'SMTP server',value:c.host || 'smtp.gmail.com',req:1},{name:'port',label:'Port (587 or 465)',type:'number',value:c.port || 587},
@@ -265,7 +279,7 @@ P.email = async () => {
 
 P.audit = async () => {
   const a = await api('/audit');
-  main(title('Audit Log') + table(['Time (UTC)', 'Actor', 'From', 'Action', 'Target', 'Detail'],
+  main(title('Audit log') + table(['Time (UTC)', 'Actor', 'From', 'Action', 'Target', 'Detail'],
     a.map(r => `<tr><td>${esc(r.ts)}</td><td>${esc(r.actor)}</td><td>${esc(r.ip || '')}</td><td>${esc(r.action)}</td><td>${esc(r.target)}</td><td>${esc(r.detail)}</td></tr>`).join(''), 'Empty.'));
 };
 
@@ -273,10 +287,10 @@ const BUSY = ['creating', 'reinstalling', 'booting', 'busy', 'deleting'];
 P.vms = async arg => {
   if (arg) return vmDetail(arg);
   const vs = await api('/vms');
-  main(title(isAdmin() ? 'Virtual Machines' : 'My Servers', btn('add', isAdmin() ? 'Create VM' : 'New server', '', 'pri')) +
-    table(['Name', ...(isAdmin() ? ['Owner', 'Node'] : []), 'Plan', 'OS', 'IP', 'Status', ''],
-      vs.map(v => `<tr><td><a href="#/vms/${v.id}">${esc(v.name)}</a></td>${isAdmin() ? `<td>${esc(v.owner)}</td><td>${esc(v.node_name)}</td>` : ''}<td>${esc(v.plan_name)}</td><td>${esc(v.image_label)}</td>
-      <td class="mono">${esc([v.ip4, v.ip6].filter(Boolean).join(', '))}${v.ip_priv ? `<div class="mut">private ${esc(v.ip_priv)}</div>` : ''}</td><td>${pill(v.status)}${v.suspended ? ' <span class="pill error">suspended</span>' : ''}</td><td><a href="#/vms/${v.id}" class="btn sm">Manage</a></td></tr>`).join(''), 'No servers yet.'));
+  main(title(isAdmin() ? 'Virtual machines' : 'My servers', btn('add', isAdmin() ? 'Create VM' : 'New server', '', 'pri')) +
+    table(['Name', ...(isAdmin() ? ['Owner', 'Node'] : []), 'Plan', 'OS', 'IP address', 'Status', ''],
+      vs.map(v => `<tr><td><a href="#/vms/${v.id}"><b>${esc(v.name)}</b></a></td>${isAdmin() ? `<td>${esc(v.owner)}</td><td>${esc(v.node_name)}</td>` : ''}<td>${esc(v.plan_name)}</td><td>${esc(v.image_label)}</td>
+      <td class="mono">${esc([v.ip4, v.ip6].filter(Boolean).join(', '))}${v.ip_priv ? `<div class="sub">private ${esc(v.ip_priv)}</div>` : ''}</td><td>${v.suspended ? pill('suspended') : pill(v.status)}</td><td><div class="row end"><a href="#/vms/${v.id}" class="btn sm">Manage</a></div></td></tr>`).join(''), isAdmin() ? 'No virtual machines yet.' : 'You have no servers yet. Use "New server" to create one.'));
   if (vs.some(v => BUSY.includes(v.status))) poll(() => P.vms());
   clicks(async a => { if (a === 'add') await createVM(); });
 };
@@ -300,29 +314,35 @@ async function vmDetail(id) {
   const up = ['active', 'unreachable'].includes(v.status) && (!v.suspended || isAdmin());
   let live = {}, snaps = [], backups = [], fw = {default_in: 'accept', rules: []};
   if (up) [live, snaps, backups, fw] = await Promise.all([api(`/vms/${id}/live`).catch(() => ({})), api(`/vms/${id}/snapshots`).catch(() => []), api(`/vms/${id}/backups`).catch(() => []), api(`/vms/${id}/firewall`)]);
-  const meter = (label, frac, text) => `<div>${label} <span class="mut">${esc(text)}</span><div class="bar"><i style="width:${Math.min(100, (frac || 0) * 100).toFixed(0)}%"></i></div></div>`;
+  const meter = (label, frac, text) => `<div><div class="row"><b>${label}</b><span>${esc(text)}</span></div><div class="bar"><i style="width:${Math.min(100, (frac || 0) * 100).toFixed(0)}%"></i></div></div>`;
   const used = (v.rx_total || 0) + (v.tx_total || 0);
-  main(`<div class="row sb"><h2>${esc(v.name)} ${pill(v.status === 'active' ? (live.state === 'shut off' ? 'stopped' : 'active') : v.status)} ${v.suspended ? '<span class="pill error">suspended</span>' : ''}</h2><a href="#/vms" class="btn">Back</a></div>
-    ${v.error ? `<div class="card" style="border-color:var(--err)">${esc(v.error)}</div>` : ''}
-    <div class="grid"><div class="card"><div class="mut">IP addresses</div><b class="mono">${esc([v.ip4, v.ip6].filter(Boolean).join(' / '))}</b>${v.ip_priv ? `<div class="mut">Private: <span class="mono">${esc(v.ip_priv)}</span></div>` : ''}</div>
-    <div class="card"><div class="mut">Plan</div><b>${esc(v.plan_name)}</b><div class="mut">${v.cores} vCPU, ${v.ram} MB, ${v.disk} GB</div></div>
-    <div class="card"><div class="mut">Operating system</div><b>${esc(v.image_label)}</b></div>
-    ${isAdmin() ? `<div class="card"><div class="mut">Owner / node</div><b>${esc(v.owner)}</b><div class="mut">${esc(v.node_name)}</div></div>` : ''}</div>
-    <div class="card"><div class="grid" style="margin:0">
+  const state = v.suspended ? pill('suspended') : v.status === 'active' && live.state === 'shut off' ? pill('stopped') : pill(v.status);
+  const fact = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  const force = ['deleting', 'error', 'unreachable', 'missing'].includes(v.status) ? btn('force', 'Force delete (node lost)', '', 'danger') : '';
+  main(`<div class="head"><div><h2>${esc(v.name)}</h2>${state}</div><a href="#/vms" class="btn">Back to list</a></div>
+    ${v.error ? `<div class="card alert">${esc(v.error)}</div>` : ''}
+    ${panel('Power and access', '', `<div class="row">
+      ${['start', 'shutdown', 'reboot', 'stop'].map(a => btn(a, {start: 'Start', shutdown: 'Shut down', reboot: 'Reboot', stop: 'Force off'}[a], '', '', !up || v.suspended)).join('')}
+      ${btn('con', 'Open console', '', 'pri', !up)}${btn('pw', 'Reset password', '', '', !up)}${btn('re', 'Rebuild', '', '', !(up || v.status === 'error'))}</div>
+      ${v.needs_reboot ? '<p class="mut" style="margin-top:12px">New CPU and RAM values apply after a full stop and start.</p>' : ''}`)}
+    ${panel('Details', '', `<dl class="facts" style="margin:0">
+      ${fact('IP address', `<span class="mono">${esc([v.ip4, v.ip6].filter(Boolean).join(' / ') || '-')}</span>${v.ip_priv ? `<div class="sub mono">private ${esc(v.ip_priv)}</div>` : ''}`)}
+      ${fact('Plan', `${esc(v.plan_name)}<div class="sub">${v.cores} vCPU, ${v.ram} MB RAM, ${v.disk} GB disk</div>`)}
+      ${fact('Operating system', esc(v.image_label))}
+      ${isAdmin() ? fact('Owner', `${esc(v.owner)}<div class="sub">on ${esc(v.node_name)}</div>`) : ''}</dl>`)}
+    ${panel('Usage', '', `<div class="meters">
       ${meter('CPU', live.cpu, live.cpu != null ? (live.cpu * 100).toFixed(0) + '%' : '-')}
       ${meter('RAM', live.mem / live.maxmem, live.mem != null ? `${bytes(live.mem)} / ${bytes(live.maxmem)}` : '-')}
-      ${meter('Disk (host allocation)', live.disk_used / live.disk_total, live.disk_used != null ? `${bytes(live.disk_used)} / ${bytes(live.disk_total)}` : '-')}
-      ${meter('Traffic this month', v.bandwidth_gb ? used / (v.bandwidth_gb * 1e9) : 0, `${bytes(used)}${v.bandwidth_gb ? ' / ' + v.bandwidth_gb + ' GB' : ''}${v.throttled ? ' (limited)' : ''}`)}</div></div>
-    <div class="card"><h3 style="margin-top:0">Power and access</h3><div class="row">
-      ${['start', 'shutdown', 'reboot', 'stop'].map(a => btn(a, a[0].toUpperCase() + a.slice(1), '', '', !up || v.suspended)).join('')}
-      ${btn('con', 'Console', '', '', !up)}${btn('pw', 'Reset password', '', '', !up)}${btn('re', 'Rebuild', '', '', !(up || v.status === 'error'))}
-      ${isAdmin() ? btn('sus', v.suspended ? 'Unsuspend' : 'Suspend', '', '') + btn('rs', 'Change plan', '', '', !up) + btn('vf', 'Re-verify', '', '', !up) + btn('del', 'Delete', '', 'danger') + (['deleting', 'error', 'unreachable', 'missing'].includes(v.status) ? btn('force', 'Force delete (node lost)', '', 'danger') : '') : ''}</div>
-      ${v.needs_reboot ? '<p class="mut">New CPU/RAM values apply after a full stop and start.</p>' : ''}
-      ${isAdmin() && v.job ? `<p class="mut">Last job: ${esc(v.job.kind)} / ${esc(v.job.step)} / ${esc(v.job.state)} ${esc(v.job.error || '')} ${['stalled','failed_verify'].includes(v.job.state) ? btn('jretry', 'Retry', v.job.id) + (v.job.kind === 'create' ? btn('jroll', 'Roll back', v.job.id) : '') : ''}</p>` : ''}</div>
-    ${up ? `<div class="card"><h3 style="margin-top:0">Firewall (inbound)</h3><p>Default: <b>${esc(fw.default_in)}</b> ${btn('fwdef', fw.default_in === 'accept' ? 'Block everything else' : 'Allow everything else')} ${btn('fwadd', 'Add rule')}</p>
-      <table>${fw.rules.map((r, i) => `<tr><td>${esc(r.action)}</td><td>${esc(r.proto)}</td><td>${esc(r.ports || 'all ports')}</td><td>${esc(r.source || 'any source')}</td><td>${btn('fwdel', 'Remove', i)}</td></tr>`).join('') || '<tr><td class="mut">No rules.</td></tr>'}</table></div>
-    <div class="card"><h3 style="margin-top:0">Snapshots</h3>${btn('snap', 'Take snapshot')}<table>${snaps.map(s => `<tr><td class="mono">${esc(s)}</td><td class="row">${btn('srev', 'Revert', s)}${btn('sdel', 'Delete', s, 'sm danger')}</td></tr>`).join('')}</table></div>
-    <div class="card"><h3 style="margin-top:0">Backups</h3>${btn('bak', 'Back up now')}<table>${backups.map(b => `<tr><td class="mono">${esc(b.name)}</td><td>${bytes(b.size)}</td><td class="row">${btn('brest', 'Restore', b.name)}${btn('bdel', 'Delete', b.name, 'sm danger')}</td></tr>`).join('')}</table></div>` : ''}`);
+      ${meter('Disk on host', live.disk_used / live.disk_total, live.disk_used != null ? `${bytes(live.disk_used)} / ${bytes(live.disk_total)}` : '-')}
+      ${meter('Traffic this month', v.bandwidth_gb ? used / (v.bandwidth_gb * 1e9) : 0, `${bytes(used)}${v.bandwidth_gb ? ' / ' + v.bandwidth_gb + ' GB' : ''}${v.throttled ? ' (limited)' : ''}`)}</div>`)}
+    ${up ? panel('Inbound firewall', btn('fwdef', fw.default_in === 'accept' ? 'Block everything else' : 'Allow everything else') + btn('fwadd', 'Add rule'),
+        `<table><thead><tr><th>Action</th><th>Protocol</th><th>Ports</th><th>Source</th><th></th></tr></thead><tbody>
+        ${fw.rules.map((r, i) => `<tr><td>${r.action === 'accept' ? 'Allow' : 'Block'}</td><td>${esc(r.proto.toUpperCase())}</td><td>${esc(r.ports || 'All')}</td><td>${esc(r.source || 'Any')}</td><td><div class="row end">${btn('fwdel', 'Remove', i)}</div></td></tr>`).join('')}
+        <tr><td colspan="5" class="mut">Everything else is ${fw.default_in === 'accept' ? 'allowed' : 'blocked'}.</td></tr></tbody></table>`, true) +
+      `<div class="two">${panel('Snapshots', btn('snap', 'Take snapshot'), rows(snaps, s => `<tr><td class="mono">${esc(s)}</td><td><div class="row end">${btn('srev', 'Revert', s)}${btn('sdel', 'Delete', s, 'sm danger')}</div></td></tr>`, 'No snapshots.'), true)}
+      ${panel('Backups', btn('bak', 'Back up now'), rows(backups, b => `<tr><td class="mono">${esc(b.name)}</td><td>${bytes(b.size)}</td><td><div class="row end">${btn('brest', 'Restore', b.name)}${btn('bdel', 'Delete', b.name, 'sm danger')}</div></td></tr>`, 'No backups.'), true)}</div>` : ''}
+    ${isAdmin() ? panel('Administration', '', `<div class="row">${btn('sus', v.suspended ? 'Unsuspend' : 'Suspend', '', '')}${btn('rs', 'Change plan', '', '', !up)}${btn('vf', 'Re-verify', '', '', !up)}${btn('del', 'Delete server', '', 'danger')}${force}</div>
+      ${v.job ? `<p class="mut" style="margin-top:12px">Last job: ${esc(v.job.kind)}, step ${esc(v.job.step)}, ${esc(v.job.state)} ${esc(v.job.error || '')} ${['stalled','failed_verify'].includes(v.job.state) ? btn('jretry', 'Retry', v.job.id) + (v.job.kind === 'create' ? btn('jroll', 'Roll back', v.job.id) : '') : ''}</p>` : ''}`) : ''}`);
   const again = () => vmDetail(id), call = async (path, method, body, msg) => { await api(`/vms/${id}${path}`, method, body); if (msg) toast(msg); await again(); };
   if (BUSY.includes(v.status)) poll(again);
   clicks(async (a, arg) => {
@@ -355,12 +375,12 @@ async function vmDetail(id) {
 
 P.account = async () => {
   const tokens = await api('/tokens');
-  main(title('Account') + `<div class="card"><p><b>${esc(me.name)}</b><br><span class="mut">${esc(me.email)}</span></p>${btn('pw', 'Change password', '', '')}</div>
-    <div class="card"><h3 style="margin-top:0">API tokens</h3>${btn('tok', 'Create token')}<table>${tokens.map(t => `<tr><td>${esc(t.name)}</td><td class="mut">created ${esc(t.created)}, last used ${esc(t.last_used || 'never')}</td><td>${btn('rev', 'Revoke', t.id, 'sm danger')}</td></tr>`).join('')}</table>
-    <p class="mut">Use as <span class="mono">Authorization: Bearer &lt;token&gt;</span>. See docs/API.md.</p></div>`);
+  main(title('Account') + panel('Profile', btn('pw', 'Change password'), `<p><b>${esc(me.name)}</b><br><span class="mut">${esc(me.email)}</span></p>`) +
+    panel('API tokens', btn('tok', 'Create token'), rows(tokens, t => `<tr><td>${esc(t.name)}</td><td class="mut">Created ${esc(t.created)}, last used ${esc(t.last_used || 'never')}</td><td><div class="row end">${btn('rev', 'Revoke', t.id, 'sm danger')}</div></td></tr>`, 'No API tokens.'), true) +
+    `<p class="mut">Send a token as <span class="mono">Authorization: Bearer &lt;token&gt;</span>. See docs/API.md.</p>`);
   clicks(async (a, id) => {
     if (a === 'pw') form('Change password', [{name:'current',label:'Current password',type:'password',req:1},{name:'new',label:'New password (min 10)',type:'password',req:1}], async d => { await api('/me/password', 'POST', d); closeModal(); toast('Password changed'); });
-    if (a === 'tok') form('Create API token', [{name:'name',label:'Name',value:'api'}], async d => { const r = await api('/tokens', 'POST', d); secretBox('API token', [r.token]); P.account(); }, 'Create');
+    if (a === 'tok') form('Create API token', [{name:'name',label:'Name',value:'api'}], async d => { const r = await api('/tokens', 'POST', d); P.account().then(() => secretBox('API token', [r.token])); }, 'Create');
     if (a === 'rev' && confirm('Revoke token?')) { await api(`/tokens/${id}`, 'DELETE'); P.account(); }
   });
 };

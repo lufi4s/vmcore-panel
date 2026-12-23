@@ -1,19 +1,25 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Console</title>
-<style>html,body{margin:0;height:100%;background:#111;color:#ddd;font:14px system-ui}#s{position:fixed;top:0;left:0;right:0;padding:6px 12px;background:#222}#v{position:fixed;inset:32px 0 0 0}</style></head>
-<body><div id="s">Connecting...</div><div id="v"></div>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Console - VMCore</title>
+<style>html,body{margin:0;height:100%;background:#0b0e13;color:#d7dce4;font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#bar{position:fixed;top:0;left:0;right:0;height:42px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;background:#161c27;border-bottom:1px solid #2a313d}
+#s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button{font:inherit;height:28px;padding:0 10px;border:1px solid #3a4352;border-radius:5px;background:transparent;color:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}#v{position:fixed;inset:42px 0 0 0}</style></head>
+<body><div id="bar"><div id="s">Connecting...</div><div><button id="cad" disabled>Send Ctrl+Alt+Del</button> <button id="full">Full screen</button></div></div><div id="v"></div>
 <script type="module">
 // Console token comes from sessionStorage (issued by POST /api/vms/<id>/console: 30s, single use, bound to this login session).
-const st = document.getElementById('s'), t = JSON.parse(sessionStorage.getItem('con') || 'null');
+const st = document.getElementById('s'), cad = document.getElementById('cad'), t = JSON.parse(sessionStorage.getItem('con') || 'null');
 sessionStorage.removeItem('con');
+document.getElementById('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 if (!t) { st.textContent = 'No console session. Open the console from the server page.'; }
 else {
   try {
     const { default: RFB } = await import('/static/novnc/core/rfb.js');
     const rfb = new RFB(document.getElementById('v'), (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + t.ws, { shared: true });
     rfb.scaleViewport = true;
-    rfb.addEventListener('connect', () => st.textContent = 'Connected');
-    rfb.addEventListener('disconnect', () => st.textContent = 'Disconnected. Close this tab and open the console again.');
+    cad.onclick = () => rfb.sendCtrlAltDel();
+    rfb.addEventListener('connect', () => { st.textContent = 'Connected'; cad.disabled = false; });
+    rfb.addEventListener('disconnect', () => { st.textContent = 'Disconnected. Close this tab and open the console again.'; cad.disabled = true; });
   } catch (e) {
     st.textContent = 'noVNC client library is not installed on this panel (static/novnc/). Ask your administrator.';
   }
