@@ -31,7 +31,7 @@ export function Audit() {
   return (
     <Page title="Audit log" load={load}>
       <Rows data={rows} id="row" empty="Empty" columns={[['Time (UTC)', 'ts'], ['Actor', 'actor'], ['From', 'ip'], ['Action', 'action'], ['Target', 'target'], ['Detail', 'detail']]
-        .map(([header, key]) => [header, r => <Text wordBreak="break-word">{String(r[key] ?? '')}</Text>])} />
+        .map(([header, key]) => [header, r => <Text wordBreak="break-word">{String(r[key] ?? '') || '-'}</Text>])} />
     </Page>
   );
 }

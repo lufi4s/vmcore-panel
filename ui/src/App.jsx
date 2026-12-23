@@ -63,6 +63,7 @@ function Login({ onLogin }) {
     try { onLogin(await api('/login', 'POST', { email, password })); } catch (err) { ui.fail(err); setBusy(false); }
   };
   return (
+    <AppShell contentPadding={0} height="auto" variant="wash">
     <VStack align="center" justify="center" minHeight="100dvh" padding={4}>
       <Card width="100%" maxWidth={380} padding={6}>
         <form onSubmit={submit}>
@@ -77,6 +78,7 @@ function Login({ onLogin }) {
         </form>
       </Card>
     </VStack>
+    </AppShell>
   );
 }
 
@@ -94,15 +96,15 @@ function Shell({ me }) {
   const label = names[page] || (page === 'account' ? 'Account' : '');
   useEffect(() => { document.title = label ? `${label} - VMCore` : 'VMCore'; }, [label]);
   const Admin = admin ? ADMIN_PAGES[page] : null;
-  // the phone drawer only carries the main items, so the account menu has to be one of them there
-  const narrow = useMediaQuery('(max-width: 768px)');
+  // below 1024px the top bar turns into a drawer, which only carries the main items: the account menu has to be one of them
+  const narrow = useMediaQuery('(max-width: 1023px)');
   const create = useCreateVm(me, () => { setVersion(n => n + 1); location.hash = '#/vms'; });
   const search = text => { setQuery(text); if (text && (page !== 'vms' || arg)) location.hash = '#/vms'; };
   const signOut = () => ui.run(async () => { await api('/logout', 'POST'); location.reload(); });
   const go = id => () => { location.hash = `#/${id}`; };
   const account = <TopNavMenu label={narrow ? 'Account' : me.email} items={[{ title: 'Account', icon: <Icon icon={UserCircleIcon} />, onClick: go('account') }, { title: 'Sign out', icon: <Icon icon={ArrowRightStartOnRectangleIcon} />, onClick: signOut }]} />;
   return (
-    <AppShell contentPadding={0} height="auto" variant="wash" topNav={
+    <AppShell contentPadding={0} height="auto" variant="wash" mobileNav={{ breakpoint: 'lg' }} topNav={
       <Theme theme={vmcoreTheme} mode="dark">
         <TopNav label="Main" heading={<TopNavHeading heading="VMCore" headingHref="#/" logo={<Icon icon={ServerStackIcon} />} />}
           startContent={<>{nav.map(([name, to]) => Array.isArray(to)

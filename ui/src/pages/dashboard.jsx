@@ -26,14 +26,14 @@ export function Dashboard() {
     await api('/update', 'POST'); load.reload();
   });
   return (
-    <Page title="Dashboard" bare load={load} summary={d && <Grid columns={{ minWidth: 160, max: 4 }} gap={4}>
+    <Page title="Dashboard" bare load={load} summary={d && <Grid columns={{ minWidth: 130, max: 4 }} gap={4}>
       {[['Virtual machines', d.vms, '#/vms'], ['Customers', d.customers, '#/users'], ['IPs in use', d.ips_used, '#/ippools'],
         ['Jobs needing attention', d.stalled_jobs, '#/vms']].map(([label, n, href]) => (
         <VStack key={label}><Link href={href} color="secondary">{label}</Link><Heading level={1} accessibilityLevel={2}>{String(n)}</Heading></VStack>
       ))}
     </Grid>}>
       {d && <>
-        <Grid columns={{ minWidth: 360, max: 2 }} gap={4}>
+        <Grid columns={{ minWidth: 280, max: 2 }} gap={4}>
           <Panel title="Pending actions">
             {!pending.length && <Text color="secondary">Nothing is running right now</Text>}
             {pending.map(v => <HStack key={v.id} justify="between" gap={3}><Link href={`#/vms/${v.id}`} weight="semibold">{v.name}</Link><Status value={v.status} /></HStack>)}

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -11,7 +11,8 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Selector } from '@astryxdesign/core/Selector';
-import { HStack, VStack } from '@astryxdesign/core/Stack';
+import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
+import { HStack, StackItem, VStack } from '@astryxdesign/core/Stack';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Table, pixel, proportional } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
@@ -179,12 +180,44 @@ export function Panel({ title, actions, children }) {
    when the floors together really do not fit. */
 const FLOOR = { Status: 120, Name: 130, Server: 180, Email: 200, Owner: 200, 'IP address': 140, Source: 140, Detail: 180, 'Time (UTC)': 160, Agent: 190, Range: 200, '': 64 };
 
-/* columns: [header, render(row), minimum width?] */
+/* columns: [header, render(row), minimum width?]. A table while its columns fit; where they do not (a phone,
+   a half-width panel) each row becomes a labelled block, so nothing is ever scrolled sideways or cut off. */
 export function Rows({ data, columns, empty, id = 'id' }) {
-  return <Table data={data} hasHover idKey={id} emptyState={<EmptyState title={empty} isCompact />}
-    columns={columns.map(([header, renderCell, min], i) => ({ key: header || `c${i}`, header, renderCell,
-      // the action column is fixed; the others share what is left
-      width: header ? proportional(min || FLOOR[header] || 90, { minWidth: min || FLOOR[header] || 90 }) : pixel(min || FLOOR['']) }))} />;
+  const box = useRef(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => setWidth(box.current.clientWidth);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(box.current);
+    return () => seen.disconnect();
+  }, []);
+  const floor = ([header, , min]) => min || FLOOR[header] || 90;
+  const stacked = width > 0 && width < columns.reduce((sum, c) => sum + floor(c), 0);
+  const [first, ...rest] = columns;
+  const fields = rest.filter(([header]) => header);
+  const actions = rest.find(([header]) => !header);
+  return (
+    <VStack ref={box} width="100%">
+      {!stacked && <Table data={data} hasHover idKey={id} emptyState={<EmptyState title={empty} isCompact />}
+        columns={columns.map((c, i) => ({ key: c[0] || `c${i}`, header: c[0], renderCell: c[1],
+          // the action column is fixed; the others share what is left
+          width: c[0] ? proportional(floor(c), { minWidth: floor(c) }) : pixel(floor(c)) }))} />}
+      {stacked && !data.length && <EmptyState title={empty} isCompact />}
+      {stacked && data.map((row, i) => (
+        <VStack key={row[id] ?? i} gap={3} paddingBlock={3}>
+          {i > 0 && <Divider />}
+          <HStack justify="between" align="center" gap={2} wrap="wrap">
+            <StackItem size="fill">{first[1](row)}</StackItem>
+            {actions?.[1](row)}
+          </HStack>
+          <MetadataList label={{ position: 'start', width: 112 }}>
+            {fields.map(([header, render]) => <MetadataListItem key={header} label={header}>{render(row)}</MetadataListItem>)}
+          </MetadataList>
+        </VStack>
+      ))}
+    </VStack>
+  );
 }
 
 const TONE = { active: 'success', running: 'success', online: 'success', enabled: 'success', free: 'success',

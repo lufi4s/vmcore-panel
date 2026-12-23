@@ -118,7 +118,7 @@ export function History({ id }) {
   const charts = () => {
     const rx = col('rx', 8), tx = col('tx', 8), rd = col('rd'), wr = col('wr');
     return (
-      <Grid columns={{ minWidth: 420, max: 2 }} gap={6}>
+      <Grid columns={{ minWidth: 280, max: 2 }} gap={6}>
         <Chart title="CPU" data={data} format={percent} max={1} series={[{ name: 'Used', values: col('cpu') }]} />
         <Chart title="RAM" data={data} format={memory} max={data.ram} series={[{ name: 'Used', values: col('mem') }]} />
         <Chart title="Network" data={data} format={bits} max={top(1000, rx, tx)} series={[{ name: 'In', values: rx }, { name: 'Out', values: tx }]} />

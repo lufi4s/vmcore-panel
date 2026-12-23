@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Console - VMCore</title>
-<style>html,body{margin:0;height:100%;background:#0b0e13;color:#d7dce4;font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-#bar{position:fixed;top:0;left:0;right:0;height:42px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;background:#161c27;border-bottom:1px solid #2a313d}
-#s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-button{font:inherit;height:28px;padding:0 10px;border:1px solid #3a4352;border-radius:5px;background:transparent;color:inherit;cursor:pointer}
-button:disabled{opacity:.45;cursor:not-allowed}#v{position:fixed;inset:42px 0 0 0}</style></head>
+<style>html{height:100%}body{margin:0;height:100%;height:100dvh;display:flex;flex-direction:column;background:#0b0e13;color:#d7dce4;font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#bar{flex:none;min-height:42px;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:#161c27;border-bottom:1px solid #2a313d}
+#s{min-width:0;flex:1 1 200px}
+button{font:inherit;height:32px;padding:0 10px;border:1px solid #3a4352;border-radius:5px;background:transparent;color:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}#v{flex:1;min-height:0}</style></head>
 <body><div id="bar"><div id="s">Connecting...</div><div><button id="cad" disabled>Send Ctrl+Alt+Del</button> <button id="full">Full screen</button></div></div><div id="v"></div>
 <script type="module">
 // Console token comes from sessionStorage (issued by POST /api/vms/<id>/console: 30s, single use, bound to this login session).
