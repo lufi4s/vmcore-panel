@@ -93,8 +93,8 @@ export const vmcoreTheme = {
     "--_astryx-pre-tempo-duration-slow": "700ms",
     "--_astryx-pre-tempo-duration-slow-max": "935ms",
     "--_astryx-motion-tempo": "1",
-    "--font-family-body": "\"IBM Plex Sans\", system-ui, sans-serif",
-    "--font-family-heading": "\"IBM Plex Sans\", system-ui, sans-serif",
+    "--font-family-body": "Lato, system-ui, sans-serif",
+    "--font-family-heading": "Lato, system-ui, sans-serif",
     "--font-family-code": "\"IBM Plex Mono\", ui-monospace, monospace",
     "--color-syntax-keyword": "light-dark(#6b187c, #efa8ff)",
     "--color-syntax-string": "light-dark(#0b5615, #a4d6a3)",
@@ -178,7 +178,7 @@ export const vmcoreTheme = {
     "--color-background-muted": "light-dark(#f1f1f1, #1b1b1b)",
     "--color-background-inverted": "light-dark(#1b1b1b, #ffffff)",
     "--color-background-error-inverted": "light-dark(#af1320, #be4e49)",
-    "--color-accent": "light-dark(#1d63c4, #6aa6f8)",
+    "--color-accent": "light-dark(#2a72c3, #6aa6f8)",
     "--color-accent-muted": "light-dark(#0000000e, #ffffff0c)",
     "--color-neutral": "light-dark(#0000000F, #ffffff1A)",
     "--color-overlay": "light-dark(#00000080, #000000CC)",
@@ -187,7 +187,7 @@ export const vmcoreTheme = {
     "--color-text-primary": "light-dark(#000000, #ffffff)",
     "--color-text-secondary": "light-dark(#474747, #9e9e9e)",
     "--color-text-disabled": "light-dark(#919191, #525252)",
-    "--color-text-accent": "light-dark(#1d63c4, #86b7fa)",
+    "--color-text-accent": "light-dark(#2a72c3, #86b7fa)",
     "--color-on-dark": "#ffffff",
     "--color-on-light": "#111111",
     "--color-on-accent": "light-dark(#ffffff, #08111f)",
@@ -278,8 +278,10 @@ export const vmcoreTheme = {
     "--shadow-inset-warning": "inset 0px 0px 0px 2px #f8d36a4D",
     "--shadow-inset-error": "inset 0px 0px 0px 2px #de47454D",
     "--focus-outline-color": "var(--color-accent)",
-    "--vm-series-1": "light-dark(#1d63c4, #3987e5)",
-    "--vm-series-2": "light-dark(#d2641e, #d95926)"
+    "--vm-blue": "light-dark(#2b78d0, #3987e5)",
+    "--vm-violet": "light-dark(#7a5af8, #9085e9)",
+    "--vm-green": "light-dark(#1f9d55, #199e70)",
+    "--vm-orange": "light-dark(#e07b00, #d95926)"
   },
   localTokens: {
     "--astryx-theme-neutral-color-status-fill-accent": "light-dark(#0074e2, #6d9cfe)"
@@ -408,6 +410,9 @@ export const vmcoreTheme = {
       "variant:destructive": {
         "backgroundColor": "var(--color-error-muted)",
         "color": "var(--color-on-error-muted)"
+      },
+      "variant:ghost": {
+        "color": "var(--color-text-accent)"
       }
     },
     "badge": {
@@ -535,12 +540,46 @@ export const vmcoreTheme = {
     },
     "top-nav": {
       "base": {
-        "backgroundColor": "#2f343b",
+        "backgroundColor": "#3a3f46",
         "fontVariantNumeric": "normal"
+      }
+    },
+    "top-nav-item": {
+      "base": {
+        "color": "#ffffff"
+      }
+    },
+    "top-nav-menu": {
+      "base": {
+        "color": "#ffffff"
+      }
+    },
+    "tab": {
+      "base": {
+        "color": "var(--color-text-accent)"
+      },
+      "selected": {
+        "color": "var(--color-text-primary)"
+      }
+    },
+    "status-dot": {
+      "base": {
+        "width": "12px",
+        "height": "12px"
+      },
+      "variant:success": {
+        "backgroundColor": "#17cf73"
+      },
+      "variant:warning": {
+        "backgroundColor": "#ffb31a"
+      },
+      "variant:neutral": {
+        "backgroundColor": "#c9ccd1"
       }
     },
     "table-header-cell": {
       "base": {
+        "borderInlineEnd": "1px solid var(--color-border)",
         "fontWeight": "var(--font-weight-medium)",
         "color": "var(--color-text-secondary)",
         "fontSize": "var(--font-size-sm)",
@@ -608,11 +647,11 @@ export const vmcoreTheme = {
         "ratio": 1.15
       },
       "body": {
-        "family": "IBM Plex Sans",
+        "family": "Lato",
         "fallbacks": "system-ui, sans-serif"
       },
       "heading": {
-        "family": "IBM Plex Sans",
+        "family": "Lato",
         "fallbacks": "system-ui, sans-serif"
       },
       "code": {

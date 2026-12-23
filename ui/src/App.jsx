@@ -106,7 +106,7 @@ function Shell({ me }) {
   return (
     <AppShell contentPadding={0} height="auto" variant="wash" mobileNav={{ breakpoint: 'lg' }} topNav={
       <Theme theme={vmcoreTheme} mode="dark">
-        <TopNav label="Main" heading={<TopNavHeading heading="VMCore" headingHref="#/" logo={<Icon icon={ServerStackIcon} />} />}
+        <TopNav label="Main" style={{ paddingInline: 'max(var(--spacing-4), calc((100% - 1240px) / 2))', '--color-text-accent': 'var(--color-text-primary)' }} heading={<TopNavHeading heading="VMCore" headingHref="#/" logo={<Icon icon={ServerStackIcon} />} />}
           startContent={<>{nav.map(([name, to]) => Array.isArray(to)
             ? <TopNavMenu key={name} label={name} items={to.map(([id, title]) => ({ title, onClick: go(id), icon: <Icon icon={MENU_ICONS[id]} /> }))} />
             : <TopNavItem key={name} label={name} href={`#/${to}`} isSelected={page === to} />)}{narrow && account}</>}

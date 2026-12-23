@@ -6,7 +6,7 @@
     "@astryxdesign/core": "^0.7.33",
     "@astryxdesign/theme-neutral": "^0.7.33",
     "@fontsource/ibm-plex-mono": "^5.3.2",
-    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/lato": "^5.3.1",
     "@heroicons/react": "^2.2.0",
     "@stylexjs/stylex": "^0.19.2",
     "react": "^19.3.1",

@@ -10,6 +10,7 @@ import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
 import { Heading } from '@astryxdesign/core/Heading';
+import { Icon } from '@astryxdesign/core/Icon';
 import { Selector } from '@astryxdesign/core/Selector';
 import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
 import { HStack, StackItem, VStack } from '@astryxdesign/core/Stack';
@@ -139,7 +140,7 @@ export function useLoad(load, deps = [], every) {
 
 /* The white panel with the page title, its counts and its actions. A list lives inside it;
    a "bare" page puts its own panels underneath. */
-export function Page({ title, actions, status, summary, load, bare, children }) {
+export function Page({ title, icon, actions, status, summary, load, bare, children }) {
   const ready = !load || load.data !== undefined;
   const waiting = load && load.data === undefined && !load.error;
   return (
@@ -148,7 +149,10 @@ export function Page({ title, actions, status, summary, load, bare, children }) 
       <Card padding={4}>
         <VStack gap={4}>
           <HStack justify="between" align="center" gap={3} wrap="wrap">
-            <HStack gap={5} align="center" wrap="wrap"><Heading level={1}>{title}</Heading>{status}</HStack>
+            <HStack gap={4} align="center" wrap="wrap">
+              <HStack gap={2} align="center">{icon && <Icon icon={icon} color="accent" size="lg" />}<Heading level={1}>{title}</Heading></HStack>
+              {status}
+            </HStack>
             <HStack gap={2} wrap="wrap">{actions}</HStack>
           </HStack>
           {ready && summary}
@@ -232,6 +236,16 @@ export function Status({ value, label }) {
     </HStack>
   );
 }
+
+/* The rounded "• RUNNING" mark. */
+export const Pill = ({ value, label }) => (
+  <Card variant="muted" padding={1.5}>
+    <HStack gap={2} align="center" paddingInline={1}>
+      <StatusDot variant={TONE[value] || 'neutral'} label={label} />
+      <Text type="supporting" weight="bold">{label.toUpperCase()}</Text>
+    </HStack>
+  </Card>
+);
 
 export const Small = ({ label, onClick, variant, isDisabled }) =>
   <Button size="sm" label={label} onClick={onClick} variant={variant} isDisabled={isDisabled} />;

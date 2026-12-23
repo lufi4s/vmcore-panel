@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { Divider } from '@astryxdesign/core/Divider';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Link } from '@astryxdesign/core/Link';
@@ -8,6 +10,15 @@ import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { api, bytes } from '../api';
 import { Page, Panel, Rows, Status, useLoad, useUi } from '../kit';
+
+/* A heading with a rule under it and a way to the full list. */
+const Section = ({ title, children }) => (
+  <VStack gap={2}>
+    <HStack justify="between" align="end" gap={2}><Heading level={3}>{title}</Heading><Link href="#/vms">View servers</Link></HStack>
+    <Divider />
+    {children}
+  </VStack>
+);
 
 export function Dashboard() {
   const ui = useUi();
@@ -33,18 +44,18 @@ export function Dashboard() {
       ))}
     </Grid>}>
       {d && <>
-        <Grid columns={{ minWidth: 280, max: 2 }} gap={4}>
-          <Panel title="Pending actions">
+        <Card padding={4}><Grid columns={{ minWidth: 280, max: 2 }} gap={8}>
+          <Section title="Pending actions">
             {!pending.length && <Text color="secondary">Nothing is running right now</Text>}
             {pending.map(v => <HStack key={v.id} justify="between" gap={3}><Link href={`#/vms/${v.id}`} weight="semibold">{v.name}</Link><Status value={v.status} /></HStack>)}
-          </Panel>
-          <Panel title="Needs attention">
+          </Section>
+          <Section title="Needs attention">
             {!broken.length && <Text color="secondary">No server has a problem</Text>}
             {broken.map(v => <HStack key={v.id} justify="between" gap={3}>
               <VStack><Link href={`#/vms/${v.id}`} weight="semibold">{v.name}</Link>{v.error && <Text type="supporting">{v.error}</Text>}</VStack>
               <Status value={v.status} /></HStack>)}
-          </Panel>
-        </Grid>
+          </Section>
+        </Grid></Card>
         <Panel title="Nodes">
           <Rows data={d.nodes} id="name" empty="No nodes yet. Add one on the Nodes page." columns={[
             ['Node', n => <Text>{n.name}</Text>],

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Grid } from '@astryxdesign/core/Grid';
+import { Divider } from '@astryxdesign/core/Divider';
+import { Selector } from '@astryxdesign/core/Selector';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { api } from './api';
@@ -10,7 +12,6 @@ const HEIGHT = 180;
 const LEFT = 68;
 const FOOT = 20;
 const TOP = 8;
-const COLORS = ['var(--vm-series-1)', 'var(--vm-series-2)'];
 
 const scaled = (n, base, units) => {
   if (n == null) return '-';
@@ -37,7 +38,7 @@ const when = (t, span) => new Date(t * 1000).toLocaleString([], span > 86400
 const tick = (t, span) => new Date(t * 1000).toLocaleString([], span > 86400 ? { month: 'short', day: 'numeric' } : { hour: '2-digit', minute: '2-digit' });
 
 /* series: [{ name, values }] aligned with data.points. A missing sample breaks the line. */
-function Chart({ title, series, data, format, max }) {
+function Chart({ title, series, data, format, max, colors, quarters }) {
   const box = useRef(null);
   const [width, setWidth] = useState(0);
   const [at, setAt] = useState(null);
@@ -73,34 +74,35 @@ function Chart({ title, series, data, format, max }) {
   return (
     <VStack gap={2}>
       <HStack justify="between" align="center" gap={3} wrap="wrap">
-        <Text weight="semibold">{title}</Text>
+        <Text weight="bold">{title}</Text>
         <HStack gap={4} wrap="wrap">
           {shown >= 0 && <Text type="supporting">{when(points[shown].t, end - start)}</Text>}
           {series.map((s, n) => <HStack key={s.name} gap={1.5} align="center">
-            {series.length > 1 && <svg width="12" height="2" aria-hidden="true"><rect width="12" height="2" fill={COLORS[n]} /></svg>}
+            {series.length > 1 && <svg width="12" height="2" aria-hidden="true"><rect width="12" height="2" fill={colors[n]} /></svg>}
             <Text type="supporting">{s.name}</Text><Text type="code">{format(s.values[shown])}</Text>
           </HStack>)}
         </HStack>
       </HStack>
+      <Divider />
       <svg ref={box} width="100%" height={HEIGHT} tabIndex={0} role="img" aria-label={`${title} over time. Arrow keys move through the samples.`}
         onPointerMove={point} onPointerLeave={() => setAt(null)} onKeyDown={key} onBlur={() => setAt(null)}>
         {width > 0 && <>
-          {[0, 0.5, 1].map(f => <g key={f}>
-            <line x1={LEFT} x2={width - 8} y1={y(max * f)} y2={y(max * f)} stroke="var(--color-border)" />
+          {(quarters ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1]).map(f => <g key={f}>
+            <line x1={LEFT} x2={width - 8} y1={y(max * f)} y2={y(max * f)} stroke="var(--color-border)" strokeDasharray={f ? '6 6' : undefined} />
             <text x={LEFT - 8} y={y(max * f) + 4} textAnchor="end" fontSize="11" fill="var(--color-text-secondary)">{f ? format(max * f) : '0'}</text>
           </g>)}
           {(width > 420 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1]).map(f => <text key={f} x={x(start + (end - start) * f)} y={HEIGHT - 4} fontSize="11"
             textAnchor={f === 0 ? 'start' : f === 1 ? 'end' : 'middle'} fill="var(--color-text-secondary)">{tick(start + (end - start) * f, end - start)}</text>)}
           {series.map((s, n) => runs(s.values).map(run => run.length === 1
-            ? <circle key={`${n}-${run[0]}`} cx={x(points[run[0]].t)} cy={y(s.values[run[0]])} r="2" fill={COLORS[n]} />
+            ? <circle key={`${n}-${run[0]}`} cx={x(points[run[0]].t)} cy={y(s.values[run[0]])} r="2" fill={colors[n]} />
             : <g key={`${n}-${run[0]}`}>
-              {series.length === 1 && <path d={`${line(s.values, run)}L${x(points[run[run.length - 1]].t)},${y(0)}L${x(points[run[0]].t)},${y(0)}Z`} fill={COLORS[n]} opacity="0.1" />}
-              <path d={line(s.values, run)} fill="none" stroke={COLORS[n]} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+              {<path d={`${line(s.values, run)}L${x(points[run[run.length - 1]].t)},${y(0)}L${x(points[run[0]].t)},${y(0)}Z`} fill={colors[n]} opacity={series.length === 1 ? 0.8 : 0.3} />}
+              <path d={line(s.values, run)} fill="none" stroke={colors[n]} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
             </g>))}
           {at != null && shown >= 0 && <>
             <line x1={x(points[shown].t)} x2={x(points[shown].t)} y1={TOP} y2={HEIGHT - FOOT} stroke="var(--color-text-secondary)" />
             {series.map((s, n) => s.values[shown] != null && <circle key={s.name} cx={x(points[shown].t)} cy={y(s.values[shown])} r="4"
-              fill={COLORS[n]} stroke="var(--color-background-card)" strokeWidth="2" />)}
+              fill={colors[n]} stroke="var(--color-background-card)" strokeWidth="2" />)}
           </>}
         </>}
       </svg>
@@ -119,18 +121,17 @@ export function History({ id }) {
     const rx = col('rx', 8), tx = col('tx', 8), rd = col('rd'), wr = col('wr');
     return (
       <Grid columns={{ minWidth: 280, max: 2 }} gap={6}>
-        <Chart title="CPU" data={data} format={percent} max={1} series={[{ name: 'Used', values: col('cpu') }]} />
-        <Chart title="RAM" data={data} format={memory} max={data.ram} series={[{ name: 'Used', values: col('mem') }]} />
-        <Chart title="Network" data={data} format={bits} max={top(1000, rx, tx)} series={[{ name: 'In', values: rx }, { name: 'Out', values: tx }]} />
-        <Chart title="Disk I/O" data={data} format={bytesPerSecond} max={top(1024, rd, wr)} series={[{ name: 'Read', values: rd }, { name: 'Write', values: wr }]} />
+        <Chart quarters title="CPU (%)" colors={['var(--vm-blue)']} data={data} format={percent} max={1} series={[{ name: 'Used', values: col('cpu') }]} />
+        <Chart quarters title="RAM" colors={['var(--vm-violet)']} data={data} format={memory} max={data.ram} series={[{ name: 'Used', values: col('mem') }]} />
+        <Chart title="Network (bits/s)" colors={['var(--vm-green)', 'var(--vm-violet)']} data={data} format={bits} max={top(1000, rx, tx)} series={[{ name: 'In', values: rx }, { name: 'Out', values: tx }]} />
+        <Chart title="Disk I/O (bytes/s)" colors={['var(--vm-orange)', 'var(--vm-blue)']} data={data} format={bytesPerSecond} max={top(1024, rd, wr)} series={[{ name: 'Read', values: rd }, { name: 'Write', values: wr }]} />
       </Grid>
     );
   };
   return (
-    <Panel title="History" actions={<>
-      <SegmentedControl label="Time range" value={range} onChange={setRange}>
-        {['1h', '12h', '24h', '7d'].map(r => <SegmentedControlItem key={r} value={r} label={r} />)}
-      </SegmentedControl>
+    <Panel title="Resource usage" actions={<>
+      <Selector label="Time range" isLabelHidden size="sm" value={range} onChange={setRange}
+        options={[['1h', 'Last hour'], ['12h', 'Last 12 hours'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 days']].map(([value, label]) => ({ value, label }))} />
       <SegmentedControl label="Show as" value={view} onChange={setView}>
         <SegmentedControlItem value="graphs" label="Graphs" />
         <SegmentedControlItem value="table" label="Table" />

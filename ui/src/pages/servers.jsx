@@ -9,15 +9,14 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Link } from '@astryxdesign/core/Link';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { HStack, VStack } from '@astryxdesign/core/Stack';
-import { Selector } from '@astryxdesign/core/Selector';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { HStack, StackItem, VStack } from '@astryxdesign/core/Stack';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Text } from '@astryxdesign/core/Text';
-import { ArrowPathIcon, CircleStackIcon, ClipboardDocumentIcon, CommandLineIcon, CpuChipIcon, PowerIcon, Square3Stack3DIcon } from '@heroicons/react/24/outline';
-import { api, bytes, planLabel, uniqueOS } from '../api';
-import { Page, Panel, RowMenu, Rows, Small, Status, useLoad, useUi } from '../kit';
+import { ArrowPathIcon, ChevronRightIcon, ServerStackIcon, CircleStackIcon, ClipboardDocumentIcon, CommandLineIcon, CpuChipIcon, PowerIcon, Square3Stack3DIcon } from '@heroicons/react/24/outline';
+import { api, bytes, cap, planLabel, uniqueOS } from '../api';
+import { Page, Panel, Pill, RowMenu, Rows, Small, Status, useLoad, useUi } from '../kit';
 import { Gauge } from '../gauge';
 import { History } from '../history';
 
@@ -50,61 +49,61 @@ export function useCreateVm(me, done) {
 }
 
 export function ServerList({ me, query, version }) {
+  const create = useCreateVm(me, () => location.reload());
   const ui = useUi();
   const admin = me.role === 'admin';
   const load = useLoad(() => api('/vms'), [version], vs => vs.some(v => BUSY.includes(v.status)) ? 4000 : 0);
   const [filter, setFilter] = useState('all');
-  const phone = useMediaQuery(PHONE);
   const all = load.data || [];
   const bad = v => v.suspended || ['error', 'failed', 'unreachable', 'missing'].includes(v.status);
   const shown = all.filter(v => (filter === 'all' || (filter === 'attention' ? bad(v) : filter === 'busy' ? BUSY.includes(v.status) : v.status === 'active' && !v.suspended))
     && `${v.name} ${v.owner || ''} ${v.ip4 || ''} ${v.ip6 || ''}`.toLowerCase().includes(query.toLowerCase()));
   const power = (v, action, label) => [label, () => ui.run(async () => { await api(`/vms/${v.id}/action`, 'POST', { action }); ui.toast(`${label} sent to ${v.name}`); load.reload(); })];
-  const filters = [['all', `All ${all.length}`], ['active', `Active ${all.filter(v => v.status === 'active' && !v.suspended).length}`],
-    ['busy', `Busy ${all.filter(v => BUSY.includes(v.status)).length}`], ['attention', `Needs attention ${all.filter(bad).length}`]];
+  const active = v => v.status === 'active' && !v.suspended;
+  const filters = [['active', 'success', `${all.filter(active).length} Running`], ['busy', 'warning', `${all.filter(v => BUSY.includes(v.status)).length} Busy`],
+    ['attention', 'error', `${all.filter(bad).length} Attention`]];
   return (
-    <Page title={admin ? 'Virtual machines' : 'My servers'} load={load}
-      status={phone
-        ? <Selector label="Show" isLabelHidden value={filter} onChange={setFilter} options={filters.map(([value, label]) => ({ value, label }))} />
-        : <SegmentedControl label="Show" value={filter} onChange={setFilter}>
-          {filters.map(([value, label]) => <SegmentedControlItem key={value} value={value} label={label} />)}
-        </SegmentedControl>}>
-      <Rows data={shown} empty={all.length ? 'No server matches' : admin ? 'No virtual machines yet' : 'You have no servers yet. Use "New server" to create one.'} columns={[
-        ['Server', v => <VStack><Link href={`#/vms/${v.id}`} weight="semibold">{v.name}</Link><Text type="supporting">{v.image_label}, {v.plan_name}</Text></VStack>, 165],
-        ['Status', v => <Status value={v.suspended ? 'suspended' : v.status} />],
+    <Page title={admin ? 'Virtual machines' : 'My servers'} icon={ServerStackIcon} load={load}
+      actions={<Button variant="primary" label={admin ? 'Create a VM' : 'Order a server'} onClick={create} />}
+      status={<HStack gap={2} wrap="wrap">
+        {filters.map(([value, tone, label]) => <Button key={value} size="sm" variant={filter === value ? 'secondary' : 'ghost'} aria-pressed={filter === value}
+          icon={<StatusDot variant={tone} label={label} />} label={label.toUpperCase()} onClick={() => setFilter(filter === value ? 'all' : value)} />)}
+      </HStack>}>
+      <Rows data={shown} empty={all.length ? 'No server matches' : admin ? 'No virtual machines yet' : 'You have no servers yet. Use "Order a server" to create one.'} columns={[
+        ['Server', v => <Link href={`#/vms/${v.id}`} weight="bold">{v.name}</Link>, 165],
+        ['Status', v => <Status value={v.suspended ? 'suspended' : v.status} label={active(v) ? 'Running' : undefined} />],
         ['IP address', v => <VStack><Text type="code">{addresses(v)}</Text>{v.ip_priv && <Text type="supporting">private {v.ip_priv}</Text>}</VStack>],
-        ...(admin ? [['Owner', v => <VStack><Text wordBreak="break-word">{v.owner}</Text><Text type="supporting">on {v.node_name}</Text></VStack>, 160]] : []),
+        ['Image', v => <Text>{v.image_label}</Text>, 130],
+        ...(admin ? [['Owner', v => <Text wordBreak="break-word">{v.owner}</Text>, 160]] : []),
         ['', v => {
           const up = ['active', 'unreachable'].includes(v.status) && (!v.suspended || admin);
-          return <HStack gap={2} justify="end">
-            <Button size="sm" variant="ghost" label="Console" isDisabled={!up} onClick={() => openConsole(ui, v.id)} />
-            <MoreMenu size="sm" alignment="end" isDisabled={!up || !!v.suspended}
-              items={[power(v, 'start', 'Power on'), power(v, 'shutdown', 'Power off'), power(v, 'reboot', 'Reboot')].map(([label, onClick]) => ({ label, onClick }))} />
+          const items = [['Open console', () => openConsole(ui, v.id)], ...(v.suspended ? [] : [power(v, 'start', 'Power on'), power(v, 'reboot', 'Reboot')])];
+          return <HStack gap={1} justify="end" align="center">
+            <Button size="sm" variant="ghost" label="Details" href={`#/vms/${v.id}`} />
+            <Button size="sm" variant="ghost" label="Power off" isDisabled={!up || !!v.suspended} onClick={power(v, 'shutdown', 'Power off')[1]} />
+            <MoreMenu size="sm" alignment="end" isDisabled={!up} items={items.map(([label, onClick]) => ({ label, onClick }))} />
           </HStack>;
-        }, 140]]} />
+        }, 230]]} />
     </Page>
   );
 }
 
-/* A small caption above its value. */
-const Fact = ({ label, children }) => <VStack gap={1}><Text type="supporting">{label}</Text>{children}</VStack>;
-const Value = ({ children }) => <Text wordBreak="break-word">{children}</Text>;
-
-/* One line a person can copy and run. */
+/* One line a person can copy and run, with its name in a tinted cell. */
 function Command({ label, value }) {
   const ui = useUi();
   return (
-    <Fact label={label}>
-      <HStack gap={1} align="center">
-        <Text type="code" wordBreak="break-all">{value}</Text>
+    <Card variant="muted" padding={2}>
+      <HStack gap={3} align="center" wrap="wrap">
+        <Text type="supporting" weight="bold">{label}</Text>
+        <StackItem size="fill"><Text type="code" wordBreak="break-all">{value}</Text></StackItem>
         <Button size="sm" variant="ghost" label={`Copy ${label}`} isIconOnly icon={<Icon icon={ClipboardDocumentIcon} />}
           onClick={() => navigator.clipboard.writeText(value).then(() => ui.toast('Copied'), () => ui.toast('Copy failed, select the text instead', 'error'))} />
       </HStack>
-    </Fact>
+    </Card>
   );
 }
 
-const Spec = ({ icon, text }) => <HStack gap={2} align="center"><Icon icon={icon} color="secondary" size="sm" /><Text>{text}</Text></HStack>;
+const Spec = ({ icon, text }) => <HStack gap={2} align="center"><Icon icon={icon} color="secondary" /><Text color="secondary">{text}</Text></HStack>;
 
 export function ServerDetail({ id, me }) {
   const ui = useUi();
@@ -188,38 +187,41 @@ export function ServerDetail({ id, me }) {
         <VStack gap={4}>
           <HStack justify="between" align="center" gap={3} wrap="wrap">
             <HStack gap={3} align="center" wrap="wrap">
-              <Link href="#/vms">{admin ? 'Virtual machines' : 'My servers'}</Link><Text color="secondary">/</Text>
+              <Card variant="muted" padding={2}>
+                <HStack gap={2} align="center">
+                  <Icon icon={ServerStackIcon} color="accent" />
+                  <Link href="#/vms" weight="bold">{admin ? 'Virtual machines' : 'My servers'}</Link>
+                  <Icon icon={ChevronRightIcon} color="secondary" size="sm" />
+                </HStack>
+              </Card>
               <Heading level={1}>{v.name}</Heading>
-              <Status value={state} />
+              <Pill value={state} label={state === 'active' ? 'Running' : cap(state)} />
             </HStack>
             {phone ? <Grid columns={2} gap={2} width="100%">{actions}</Grid> : <HStack gap={1} wrap="wrap">{actions}</HStack>}
           </HStack>
           <Divider />
-          <Grid columns={{ minWidth: 240, max: 3 }} gap={4}>
-            <Fact label="Resources">
-              <HStack gap={4} wrap="wrap">
-                <Spec icon={CpuChipIcon} text={`${v.cores} vCPU`} />
-                <Spec icon={Square3Stack3DIcon} text={`${v.ram} MB RAM`} />
-                <Spec icon={CircleStackIcon} text={`${v.disk} GB disk`} />
-              </HStack>
-            </Fact>
-            <Fact label="IP address">
+          <Grid columns={{ minWidth: 260, max: 3 }} gap={4}>
+            <Grid columns={{ minWidth: 120, max: 2 }} gap={3}>
+              <Spec icon={CpuChipIcon} text={`${v.cores} CPU cores`} />
+              <Spec icon={CircleStackIcon} text={`${v.disk} GB storage`} />
+              <Spec icon={Square3Stack3DIcon} text={`${v.ram} MB RAM`} />
+            </Grid>
+            <VStack gap={0.5}>
               {[v.ip4, v.ip6].filter(Boolean).map(ip => <Text key={ip} type="code" wordBreak="break-all">{ip}</Text>)}
-              {!v.ip4 && !v.ip6 && <Text type="code">-</Text>}
+              {!v.ip4 && !v.ip6 && <Text color="secondary">No IP address</Text>}
               {v.ip_priv && <Text type="code" color="secondary">{v.ip_priv} (private)</Text>}
-            </Fact>
-            {v.ip4 && (windows ? <Command label="Remote Desktop" value={v.ip4} /> : <Command label="SSH access" value={`ssh root@${v.ip4}`} />)}
-            {!v.ip4 && v.ip6 && <Command label="SSH access" value={`ssh root@${v.ip6}`} />}
+            </VStack>
+            <VStack gap={1}>
+              {v.ip4 && (windows ? <Command label="Remote Desktop" value={v.ip4} /> : <Command label="SSH access" value={`ssh root@${v.ip4}`} />)}
+              {!v.ip4 && v.ip6 && <Command label="SSH access" value={`ssh root@${v.ip6}`} />}
+            </VStack>
           </Grid>
           <Divider />
-          <Grid columns={{ minWidth: 140, max: admin ? 5 : 3 }} gap={4}>
-            <Fact label="Operating system"><Value>{v.image_label}</Value></Fact>
-            <Fact label="Plan"><Value>{v.plan_name}</Value></Fact>
-            {admin && <Fact label="Node"><Value>{v.node_name}</Value></Fact>}
-            {admin && <Fact label="Owner"><Value>{v.owner}</Value></Fact>}
-            <Fact label="Created"><Value>{String(v.created || '').slice(0, 10)}</Value></Fact>
-            {admin && v.job && <Fact label="Last job"><Value>{v.job.kind}, {v.job.state}</Value></Fact>}
-          </Grid>
+          <HStack gap={4} rowGap={1} wrap="wrap">
+            {[`${v.plan_name} plan`, v.image_label, admin && `Node ${v.node_name}`, admin && `Owner ${v.owner}`, `ID ${v.id}`,
+              `Created ${String(v.created || '').slice(0, 10)}`, admin && v.job && `Last job: ${v.job.kind}, ${v.job.state}`].filter(Boolean)
+              .map((fact, i) => <Text key={fact} type="supporting" wordBreak="break-word">{i && !phone ? `|  ${fact}` : fact}</Text>)}
+          </HStack>
         </VStack>
       </Card>
       {v.error && <Banner status="error" title={v.error} />}
@@ -238,10 +240,10 @@ export function ServerDetail({ id, me }) {
       {tab !== 'overview' && !up && <Text color="secondary">Available while the server is active</Text>}
       {tab === 'overview' && <Panel title="Right now">
         {!up ? <Text color="secondary">Available while the server is active</Text> : <Grid columns={{ minWidth: 130, max: 4 }} gap={4}>
-          <Gauge label="CPU" ratio={live.cpu} value={live.cpu != null ? `${(live.cpu * 100).toFixed(0)}%` : '-'} detail={`${v.cores} vCPU`} />
-          <Gauge label="RAM" ratio={live.maxmem ? live.mem / live.maxmem : 0} value={bytes(live.mem)} detail={`of ${bytes(live.maxmem)}`} />
-          <Gauge label="Disk on host" ratio={live.disk_total ? live.disk_used / live.disk_total : 0} value={bytes(live.disk_used)} detail={`of ${bytes(live.disk_total)}`} />
-          <Gauge label="Traffic this month" ratio={v.bandwidth_gb ? used / (v.bandwidth_gb * 1e9) : 0} value={bytes(used)}
+          <Gauge color="var(--vm-blue)" label="CPU" ratio={live.cpu} value={live.cpu != null ? `${(live.cpu * 100).toFixed(0)}%` : '-'} detail={`${v.cores} vCPU`} />
+          <Gauge color="var(--vm-violet)" label="RAM" ratio={live.maxmem ? live.mem / live.maxmem : 0} value={bytes(live.mem)} detail={`of ${bytes(live.maxmem)}`} />
+          <Gauge color="var(--vm-orange)" label="Disk on host" ratio={live.disk_total ? live.disk_used / live.disk_total : 0} value={bytes(live.disk_used)} detail={`of ${bytes(live.disk_total)}`} />
+          <Gauge color="var(--vm-green)" label="Traffic this month" ratio={v.bandwidth_gb ? used / (v.bandwidth_gb * 1e9) : 0} value={bytes(used)}
             detail={v.bandwidth_gb ? `of ${v.bandwidth_gb} GB${v.throttled ? ' (limited)' : ''}` : 'no limit'} />
         </Grid>}
       </Panel>}
