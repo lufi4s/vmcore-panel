@@ -21,6 +21,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import config
 import crypto
 import engine
+import mailer
 import updates
 from agentclient import Agent, AgentError
 from db import VM_SQL, audit as db_audit, connect, init_db, qrow, qrows, tx
@@ -746,7 +747,7 @@ def users_del(uid):
 
 # ------------------------------------------------------------------------- VMs
 CUSTOMER_FIELDS = ("id", "name", "plan_name", "cores", "ram", "disk", "bandwidth_gb", "image_label", "image_type",
-                   "image_key", "ip4", "ip6", "status", "created", "verified", "needs_reboot", "suspended",
+                   "image_key", "ip4", "ip6", "ip_priv", "status", "created", "verified", "needs_reboot", "suspended",
                    "rx_total", "tx_total", "throttled")
 
 
@@ -838,7 +839,20 @@ def candidate_subnets(node_id, version, wanted=None):
     for s in rows("select * from subnets where node_id is null or node_id=? order by id", node_id):
         if ipaddress.ip_network(s["cidr"]).version == version and (not wanted or s["id"] == wanted):
             out.append(s)
+    if version == 4 and not wanted:
+        # once a public pool exists, never hand out a private (NAT) address as the VM's main address
+        public = [s for s in out if not ipaddress.ip_network(s["cidr"]).is_private]
+        return public or out
     return out
+
+
+def alloc_private(node_id):
+    """Call inside tx()."""
+    used = {r["ip_priv"] for r in rows("select ip_priv from vms where node_id=? and ip_priv is not null", node_id)}
+    for ip in ipaddress.ip_network(config.PRIVATE_NET).hosts():
+        if str(ip) not in used:
+            return str(ip)
+    raise CapacityError("no free private IP address")
 
 
 @app.post("/api/vms")
@@ -883,6 +897,7 @@ def vms_create():
                         raise ApiError("the selected IP pool has no free address on this node", 409)
                 if not got:
                     raise CapacityError("no free IP address")
+                c.execute("update vms set ip_priv=? where id=?", (alloc_private(node["id"]), vid))
                 jid = new_job(c, vid, "create", {"password": password})
         except CapacityError as e:
             problem = e
@@ -1239,6 +1254,46 @@ def update_start():
         raise ApiError("an update is already running", 409)
     updates.request_update()
     audit("panel_update", "", (s["latest"] or {}).get("commit", "")[:12])
+    return jsonify(ok=True)
+
+
+@app.get("/api/settings/email")
+@admin_required
+def email_get(): return jsonify(mailer.public_config(db()))
+
+
+@app.put("/api/settings/email")
+@admin_required
+def email_put():
+    session_only()
+    d, old = body(), mailer.load(db())
+    host, user = text(d, "host").strip().lower(), text(d, "user").strip()
+    password, port = text(d, "password"), to_int(d.get("port") or 587, "port", 1, 65535)
+    if not re.fullmatch(r"[a-z0-9.-]{1,253}", host) or not EMAIL_RE.fullmatch(user):
+        raise ApiError("enter the SMTP server and the email address")
+    if "gmail" in host:
+        password = password.replace(" ", "")   # Google shows app passwords in groups of four
+    if not password:
+        # never send the saved password to a different server or account
+        if (host, user) != (old.get("host"), old.get("user")):
+            raise ApiError("enter the password again for a new server or address")
+        password = old.get("password", "")
+    mailer.save(db(), {"host": host, "port": port, "user": user, "password": password})
+    audit("email_settings", host, user)
+    return jsonify(ok=True)
+
+
+@app.post("/api/settings/email/test")
+@admin_required
+def email_test():
+    session_only()
+    to = text(body(), "to").strip()
+    if not EMAIL_RE.fullmatch(to):
+        raise ApiError("enter a valid email address")
+    try:
+        mailer.send(db(), to, "VMCore test email", "Email from your VMCore panel is working.\n")
+    except mailer.MailError as e:
+        raise ApiError(str(e), 502) from None
     return jsonify(ok=True)
 
 

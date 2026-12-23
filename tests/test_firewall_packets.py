@@ -138,6 +138,43 @@ def spec(vm, fw=None):
             "firewall": fw or {"default_in": "accept", "rules": []}}
 
 
+def private_network():
+    """Second NIC: VMs of one customer reach each other, nobody else; spoofing blocked; host unreachable."""
+    sh("ip", "link", "add", "privbr", "type", "bridge")
+    sh("ip", "link", "set", "privbr", "up")
+    sh("ip", "addr", "add", "10.78.0.200/16", "dev", "privbr")   # only to prove VMs cannot reach the host there
+    vms = []
+    for n, (vm_id, group, ip) in enumerate((("1" * 32, 7, "10.78.0.1"), ("2" * 32, 7, "10.78.0.2"),
+                                            ("3" * 32, 8, "10.78.0.3")), 1):
+        name, hw, tap = f"p{n}", f"52:54:01:00:00:0{n}", firewall.private_tap(vm_id)
+        sh("ip", "netns", "add", name)
+        sh("ip", "link", "add", tap, "type", "veth", "peer", "name", "eth0", "netns", name)
+        sh("ip", "link", "set", tap, "master", "privbr", "up")
+        sh(*ns(name, "ip", "link", "set", "eth0", "address", hw, "up"))
+        sh(*ns(name, "ip", "addr", "add", ip + "/16", "dev", "eth0"))
+        vms.append({"id": vm_id, "firewall": {"default_in": "accept", "rules": []},
+                    "net": {"mac": f"52:54:00:00:00:0{n}", "ipv4": {"ip": f"10.9.0.{n + 20}"}, "ipv6": None,
+                            "private": {"mac": hw, "ip": ip, "group": group}}})
+    time.sleep(1)
+
+    def ping(src, dst):
+        subprocess.run(ns(src, "ip", "neigh", "flush", "all"), capture_output=True)
+        return subprocess.run(ns(src, "ping", "-c1", "-W1", dst), capture_output=True).returncode == 0
+
+    firewall.apply([], 8765)
+    sh("nft", "delete", "table", "bridge", "vmcore")
+    check("private control (no rules): other customer and host answer", ping("p1", "10.78.0.3") and ping("p1", "10.78.0.200"))
+    firewall.apply(vms, 8765)
+    check("private: same customer reaches own VM", ping("p1", "10.78.0.2") and ping("p2", "10.78.0.1"))
+    check("private: other customer blocked", not ping("p1", "10.78.0.3") and not ping("p3", "10.78.0.1"))
+    check("private: host unreachable from the VM", not ping("p1", "10.78.0.200"))
+    sh(*ns("p1", "ip", "addr", "add", "10.78.0.99/16", "dev", "eth0"))
+    spoof = subprocess.run(ns("p1", "ping", "-c1", "-W1", "-I", "10.78.0.99", "10.78.0.2"), capture_output=True)
+    check("private: spoofed source IP blocked", spoof.returncode != 0)
+    firewall.apply([vms[0], vms[2]], 8765)
+    check("private: a VM without rules (unmanaged tap) cannot send", not ping("p2", "10.78.0.1"))
+
+
 def main():
     os.makedirs("/run/netns", exist_ok=True)
     subprocess.run(["mount", "-t", "tmpfs", "netns", "/run/netns"], check=True)  # throwaway: we own the mount ns
@@ -212,6 +249,7 @@ def main():
         srv.kill()
         check("VM cannot reach the agent port on the host" if port == 8765 else "VM can reach other host ports (control)",
               ok == (port != 8765))
+    private_network()
     print(f"\n{len(fails)} failure(s)" if fails else "\nALL PASSED")
     sys.exit(1 if fails else 0)
 

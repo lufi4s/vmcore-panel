@@ -16,6 +16,7 @@ DEFAULTS = {
     "image_dir": "/root/vmcore/images", "windows_dir": "/root/vmcore/windows",
     "virsh_uri": "qemu:///system", "virt_type": "kvm", "bridges": [], "vlan_parent": "",
     "nat_bridge": "vcnat0", "nat_network": "vmcore-nat",
+    "private_bridge": "vcpriv0", "private_network": "vmcore-private",
 }
 
 
@@ -59,7 +60,7 @@ def write_atomic(path, data, mode=0o600):
 
 # ---------------------------------------------------------------- validators
 ID_RE = re.compile(r"[0-9a-f]{32}")
-MAC_RE = re.compile(r"52:54:00(:[0-9a-f]{2}){3}")
+MAC_RE = re.compile(r"52:54:0[01](:[0-9a-f]{2}){3}")
 HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 NAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
 IFACE_RE = re.compile(r"[A-Za-z0-9_.-]{1,15}")
@@ -112,6 +113,12 @@ def clean_net(net):
             out[f"ipv{v}"] = {"ip": _ip(a.get("ip"), v, f"IPv{v} address"),
                               "prefix": integer(a.get("prefix"), "prefix", 1, 32 if v == 4 else 128),
                               "gateway": _ip(gw, v, f"IPv{v} gateway") if gw else None}
+    a = net.get("private")
+    out["private"] = None
+    if a:
+        out["private"] = {"mac": need(a.get("mac"), MAC_RE, "private MAC"), "ip": _ip(a.get("ip"), 4, "private IP"),
+                          "prefix": integer(a.get("prefix"), "prefix", 8, 30),
+                          "group": integer(a.get("group") or 0, "group", 0, 2 ** 31)}
     if not (out["ipv4"] or out["ipv6"]):
         raise AgentError("a VM needs at least one static address (anti-spoofing is bound to it)")
     return out

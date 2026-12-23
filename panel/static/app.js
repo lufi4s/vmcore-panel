@@ -51,7 +51,7 @@ function secretBox(title, lines) {
 }
 
 // ---- layout / router --------------------------------------------------------
-const ADMIN = [['dashboard','Dashboard'],['vms','Virtual Machines'],['users','Users'],['plans','Plans'],['ippools','IP Pools'],['images','OS Templates'],['nodes','Nodes'],['audit','Audit Log'],['account','Account']];
+const ADMIN = [['dashboard','Dashboard'],['vms','Virtual Machines'],['users','Users'],['plans','Plans'],['ippools','IP Pools'],['images','OS Templates'],['nodes','Nodes'],['email','Email'],['audit','Audit Log'],['account','Account']];
 const CUST = [['vms','My Servers'],['account','Account']];
 const isAdmin = () => me.role === 'admin';
 function layout() {
@@ -249,6 +249,20 @@ P.users = async () => {
   });
 };
 
+P.email = async () => {
+  const c = await api('/settings/email');
+  main(title('Email', btn('edit', 'SMTP settings', '', 'pri') + (c.configured ? btn('test', 'Send test email') : '')) +
+    `<div class="card">${c.configured ? `Sending through <b>${esc(c.host)}:${c.port}</b> as <b>${esc(c.user)}</b>.` : 'Email is not set up yet.'}
+    <p class="mut">Customers get an email when a new server is ready. Passwords are never emailed. For Gmail use an app password, not the account password.</p></div>`);
+  clicks(async a => {
+    if (a === 'edit') form('SMTP settings', [{name:'host',label:'SMTP server',value:c.host || 'smtp.gmail.com',req:1},{name:'port',label:'Port (587 or 465)',type:'number',value:c.port || 587},
+      {name:'user',label:'Email address',type:'email',value:c.user,req:1},{name:'password',label:c.configured ? 'Password (blank = keep)' : 'App password',type:'password'}],
+      async d => { await api('/settings/email', 'PUT', d); closeModal(); P.email(); });
+    if (a === 'test') form('Send test email', [{name:'to',label:'Send to',type:'email',value:c.user,req:1}],
+      async d => { await api('/settings/email/test', 'POST', d); closeModal(); toast('Test email sent'); }, 'Send');
+  });
+};
+
 P.audit = async () => {
   const a = await api('/audit');
   main(title('Audit Log') + table(['Time (UTC)', 'Actor', 'From', 'Action', 'Target', 'Detail'],
@@ -262,7 +276,7 @@ P.vms = async arg => {
   main(title(isAdmin() ? 'Virtual Machines' : 'My Servers', btn('add', isAdmin() ? 'Create VM' : 'New server', '', 'pri')) +
     table(['Name', ...(isAdmin() ? ['Owner', 'Node'] : []), 'Plan', 'OS', 'IP', 'Status', ''],
       vs.map(v => `<tr><td><a href="#/vms/${v.id}">${esc(v.name)}</a></td>${isAdmin() ? `<td>${esc(v.owner)}</td><td>${esc(v.node_name)}</td>` : ''}<td>${esc(v.plan_name)}</td><td>${esc(v.image_label)}</td>
-      <td class="mono">${esc([v.ip4, v.ip6].filter(Boolean).join(', '))}</td><td>${pill(v.status)}${v.suspended ? ' <span class="pill error">suspended</span>' : ''}</td><td><a href="#/vms/${v.id}" class="btn sm">Manage</a></td></tr>`).join(''), 'No servers yet.'));
+      <td class="mono">${esc([v.ip4, v.ip6].filter(Boolean).join(', '))}${v.ip_priv ? `<div class="mut">private ${esc(v.ip_priv)}</div>` : ''}</td><td>${pill(v.status)}${v.suspended ? ' <span class="pill error">suspended</span>' : ''}</td><td><a href="#/vms/${v.id}" class="btn sm">Manage</a></td></tr>`).join(''), 'No servers yet.'));
   if (vs.some(v => BUSY.includes(v.status))) poll(() => P.vms());
   clicks(async a => { if (a === 'add') await createVM(); });
 };
@@ -290,7 +304,7 @@ async function vmDetail(id) {
   const used = (v.rx_total || 0) + (v.tx_total || 0);
   main(`<div class="row sb"><h2>${esc(v.name)} ${pill(v.status === 'active' ? (live.state === 'shut off' ? 'stopped' : 'active') : v.status)} ${v.suspended ? '<span class="pill error">suspended</span>' : ''}</h2><a href="#/vms" class="btn">Back</a></div>
     ${v.error ? `<div class="card" style="border-color:var(--err)">${esc(v.error)}</div>` : ''}
-    <div class="grid"><div class="card"><div class="mut">IP addresses</div><b class="mono">${esc([v.ip4, v.ip6].filter(Boolean).join(' / '))}</b></div>
+    <div class="grid"><div class="card"><div class="mut">IP addresses</div><b class="mono">${esc([v.ip4, v.ip6].filter(Boolean).join(' / '))}</b>${v.ip_priv ? `<div class="mut">Private: <span class="mono">${esc(v.ip_priv)}</span></div>` : ''}</div>
     <div class="card"><div class="mut">Plan</div><b>${esc(v.plan_name)}</b><div class="mut">${v.cores} vCPU, ${v.ram} MB, ${v.disk} GB</div></div>
     <div class="card"><div class="mut">Operating system</div><b>${esc(v.image_label)}</b></div>
     ${isAdmin() ? `<div class="card"><div class="mut">Owner / node</div><b>${esc(v.owner)}</b><div class="mut">${esc(v.node_name)}</div></div>` : ''}</div>

@@ -36,6 +36,7 @@ create table if not exists ips(id integer primary key, subnet_id integer referen
 create table if not exists jobs(id integer primary key, vm_id integer references vms(id) on delete cascade,
   kind text not null, state text default 'queued', step text, data text, attempts integer default 0,
   error text, heartbeat real default 0, created text default current_timestamp, updated text default current_timestamp);
+create table if not exists settings(key text primary key, value text);
 create table if not exists audit(id integer primary key, ts text default current_timestamp, actor text, ip text,
   action text, target text, detail text);
 """
@@ -79,6 +80,9 @@ def init_db():
     os.makedirs(config.DATA_DIR, exist_ok=True)
     c = connect()
     c.executescript(SCHEMA)
+    # columns added after the first release: "create table if not exists" does not add them to an old database
+    if "ip_priv" not in [r["name"] for r in c.execute("pragma table_info(vms)")]:
+        c.execute("alter table vms add column ip_priv text")
     c.close()
     os.chmod(config.DB, 0o600)
 

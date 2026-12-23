@@ -13,6 +13,7 @@ import time
 
 import config
 import crypto
+import mailer
 from agentclient import Agent, AgentError
 from db import VM_SQL, audit, connect, qrow, qrows, tx
 
@@ -88,6 +89,10 @@ def spec_for(c, vm):
         net[f"ipv{v}"] = {"ip": vm[f"ip{v}"], "prefix": prefix, "gateway": s["gateway"]}
         net.update(bridge=s["bridge"] or node["bridge"], vlan=s["vlan"], isolated=bool(s["isolated"]))
         net["dns"] += [d.strip() for d in (s["dns"] or "").split(",") if d.strip()]
+    if vm["ip_priv"]:
+        u = vm["uuid"]
+        net["private"] = {"mac": f"52:54:01:{u[0:2]}:{u[2:4]}:{u[4:6]}", "ip": vm["ip_priv"],
+                          "prefix": ipaddress.ip_network(config.PRIVATE_NET).prefixlen, "group": vm["user_id"] or 0}
     return {"id": vm["uuid"], "hostname": vm["name"], "cores": plan["cores"], "ram": plan["ram"], "disk": plan["disk"],
             "iops": plan["iops"], "generation": vm["generation"], "image": vm["image_key"],
             "ssh_key": vm["ssh_key"] or "", "net": net, "firewall": json.loads(vm["firewall"] or "null")}
@@ -271,7 +276,7 @@ def rollback_create(x, msg):
         audit(x.c, "engine", "rollback_error", vm["id"], str(e))
     with tx(x.c):
         release_ips(x.c, vm["id"])
-        x.c.execute("update vms set status='failed', error=?, ip4=null, ip6=null, verified=0 where id=?",
+        x.c.execute("update vms set status='failed', error=?, ip4=null, ip6=null, ip_priv=null, verified=0 where id=?",
                     (msg[:500], vm["id"]))
         x.wipe()
         x.state("rolled_back", msg)
@@ -339,6 +344,8 @@ def run_job(jid):
             c.execute("update jobs set attempts=0 where id=?", (jid,))
         x.wipe()
         x.state("done")
+        if x.job["kind"] == "create":
+            mailer.vm_ready(x.vm["id"])
     except Gone:
         pass
     finally:

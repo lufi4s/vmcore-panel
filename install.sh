@@ -19,6 +19,8 @@ VMCORE=/root/vmcore
 DATA=/var/lib/vmcore
 NAT_NET=vmcore-nat
 NAT_BRIDGE=vcnat0
+PRIV_NET=vmcore-private
+PRIV_BRIDGE=vcpriv0
 NAT_PREFIX=10.77.0
 
 ADMIN_EMAIL="" BRIDGE="" VLAN_PARENT="" PANEL_PORT=8443 AGENT_PORT=8765 NODE_ONLY=0 PANEL_IP="" CHECK=0 SKIP_IMAGES=0
@@ -146,6 +148,25 @@ XML
     warn "no existing bridge used: VMs get private NAT addresses. For public IPs see docs/NETWORK.md"
   fi
   ok "VM bridge: $BRIDGE"
+  private_network
+}
+
+# isolated bridge for the VMs' second interface: no uplink, no host address
+private_network() {
+  if ! virsh -c qemu:///system net-info "$PRIV_NET" >/dev/null 2>&1; then
+    local xml
+    xml=$(mktemp)
+    echo "<network><name>$PRIV_NET</name><bridge name='$PRIV_BRIDGE' stp='off'/></network>" >"$xml"
+    virsh -c qemu:///system net-define "$xml"
+    rm -f "$xml"
+  fi
+  virsh -c qemu:///system net-autostart "$PRIV_NET" >/dev/null
+  if [[ $(systemctl is-enabled virtnetworkd.socket 2>/dev/null) == enabled ]]; then
+    systemctl enable virtnetworkd.service >/dev/null 2>&1
+  fi
+  [[ $(virsh -c qemu:///system net-info "$PRIV_NET" | awk '/^Active:/{print $2}') == yes ]] ||
+    virsh -c qemu:///system net-start "$PRIV_NET"
+  ok "private VM network: $PRIV_BRIDGE"
 }
 
 app_files() {

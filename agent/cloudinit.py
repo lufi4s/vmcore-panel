@@ -32,6 +32,11 @@ def linux_files(spec, password_hash, instance_id):
            "accept-ra": False, "addresses": addresses, "routes": routes}
     if net["dns"]:
         nic["nameservers"] = {"addresses": net["dns"]}
+    nics = {"nic0": nic}
+    private = net.get("private")
+    if private:
+        nics["nic1"] = {"match": {"macaddress": private["mac"]}, "set-name": "eth1", "dhcp4": False, "dhcp6": False,
+                        "accept-ra": False, "addresses": [f"{private['ip']}/{private['prefix']}"]}
     root = {"name": "root", "lock_passwd": False}
     if spec.get("ssh_key"):
         root["ssh_authorized_keys"] = [spec["ssh_key"]]
@@ -50,7 +55,7 @@ def linux_files(spec, password_hash, instance_id):
     return {
         "meta-data": json.dumps({"instance-id": instance_id, "local-hostname": spec["hostname"]}),
         "user-data": "#cloud-config\n" + json.dumps(user, indent=1),
-        "network-config": json.dumps({"version": 2, "ethernets": {"nic0": nic}}, indent=1),
+        "network-config": json.dumps({"version": 2, "ethernets": nics}, indent=1),
     }
 
 
@@ -73,7 +78,14 @@ def windows_files(spec, password, instance_id):
             zero = "0.0.0.0" if v == 4 else "::"
             n["routes"] = [{"network": zero, "netmask": zero, "gateway": a["gateway"]}]
         networks.append(n)
-    data = {"links": [{"id": "nic0", "type": "phy", "ethernet_mac_address": net["mac"]}], "networks": networks,
+    links = [{"id": "nic0", "type": "phy", "ethernet_mac_address": net["mac"]}]
+    private = net.get("private")
+    if private:
+        iface = ipaddress.ip_interface(f"{private['ip']}/{private['prefix']}")
+        links.append({"id": "nic1", "type": "phy", "ethernet_mac_address": private["mac"]})
+        networks.append({"id": "private", "type": "ipv4", "link": "nic1", "ip_address": private["ip"],
+                         "netmask": str(iface.netmask), "routes": []})
+    data = {"links": links, "networks": networks,
             "services": [{"type": "dns", "address": d} for d in net["dns"]]}
     return {"openstack/latest/meta_data.json": json.dumps(meta),
             "openstack/latest/network_data.json": json.dumps(data)}

@@ -18,6 +18,8 @@ Test levels: **real** = real software doing the real thing; **stub** = virsh/nft
 | Reboot recovery | done | emulated host reboot |
 | NAT / bridge networking | done | NAT emulated; public bridge none |
 | VLAN | done | none |
+| Private second NIC per VM | done | real packets on AlmaLinux 9; domain with both NICs on emulated host; traffic inside booted VMs none |
+| Email (server ready) | done | one real test mail through Gmail; fake SMTP tests; mail sent by a finished job none |
 | IPv6 pools | done | allocation and packet tests |
 | Windows templates (Cloudbase-Init) | done | none |
 | Bandwidth accounting | done | emulated; 1 Mbps throttle none |

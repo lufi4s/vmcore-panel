@@ -84,7 +84,15 @@ class Hypervisor:
             firewall.apply(self.all_specs(), self.cfg["port"])
 
     # ------------------------------------------------------------------ host network
+    def private_bridge(self):
+        bridge = self.cfg["private_bridge"]
+        if run(["ip", "link", "show", bridge], check=False).returncode:
+            self.virsh("net-start", self.cfg["private_network"], check=False)
+        return bridge
+
     def bridge_for(self, net):
+        if net.get("private"):
+            self.private_bridge()
         if not net["vlan"]:
             if net["bridge"] not in self.cfg["bridges"]:
                 raise AgentError(f"bridge '{net['bridge']}' is not allowed on this node")
@@ -181,6 +189,12 @@ class Hypervisor:
             sub(bw, "outbound", average=net["mbps"] * 125)
         if net["isolated"]:
             sub(nic, "port", isolated="yes")
+        if net.get("private"):
+            nic2 = sub(dev, "interface", type="bridge")
+            sub(nic2, "source", bridge=self.cfg["private_bridge"])
+            sub(nic2, "mac", address=net["private"]["mac"])
+            sub(nic2, "model", type="virtio")
+            sub(nic2, "target", dev=firewall.private_tap(vm_id))
 
         sub(sub(dev, "serial", type="pty"), "target", port=0)
         sub(sub(dev, "console", type="pty"), "target", type="serial", port=0)

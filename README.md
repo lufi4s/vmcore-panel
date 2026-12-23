@@ -19,6 +19,16 @@ Other options: `--bridge br0`, `--vlan-parent eno1`, `--panel-port 8443`, `--ski
 repeat, and a run without options reuses the last ones. The panel is on `https://<host>:8443` (self-signed
 certificate); the first admin password is in `/root/vmcore/admin-login.txt`.
 
+## Public and private addresses
+Every new VM has two network cards. `eth0` has its main address: from a public subnet if you added one under
+**IP Pools** (needs a bridge, see docs/NETWORK.md), otherwise a NAT address. `eth1` has a private address from
+10.78.0.0/16. Only servers of the same customer can reach each other on it. The private network does not span
+nodes, and VMs created before this feature keep one card.
+
+## Email
+Under **Email** in the panel enter the SMTP server, address and password (for Gmail: `smtp.gmail.com`, port 587,
+an app password). The customer gets an email when a new server is ready. Passwords are never emailed.
+
 ## Updates
 Push to `main` on GitHub. Within about 10 minutes the admin panel shows **Update available** (or press
 **Check for updates** on the Dashboard). **Update now** pulls the new commit and re-runs the installer; the panel

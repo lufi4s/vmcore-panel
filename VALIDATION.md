@@ -24,6 +24,15 @@
 | VM lifecycle (`tests/sandbox/libvirt_e2e.py`) | A | 26/26 across two runs, see below |
 | Full VM lifecycle with KVM on B | B | **not verified**: nested VM too slow or crashed the emulator |
 
+## Private network and email (added later)
+- `tests/test_private_email.py` (A): pass. Security tests re-run: pass.
+- `tests/test_firewall_packets.py` on B, now including the private network (same customer passes; other customer,
+  host, spoofed address and unmanaged tap blocked): all passed.
+- B: update-mode install creates the private network; a new VM gets both cards with rules loaded; 0 SELinux denials.
+- One test email sent through Gmail from A.
+- Not tested: traffic on `eth1` inside booted VMs, Windows second card, a public subnet, the email sent when a job
+  finishes. The lifecycle run below was made before this change.
+
 ## Lifecycle on host A
 All 26 checks passed, across two runs: 24 in the full run; the two cloud-init checks (hostname and static
 addresses, vCPU count and disk size) failed there because the test command waited for `cloud-init status --wait`
