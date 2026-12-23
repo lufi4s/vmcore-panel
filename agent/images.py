@@ -135,7 +135,7 @@ def digest(path, algo):
     return h.hexdigest()
 
 
-def download(url, dest):
+def download(url, dest, report=lambda *a: None):
     part = dest + ".part"
     have = os.path.getsize(part) if os.path.exists(part) else 0
     try:
@@ -144,9 +144,15 @@ def download(url, dest):
         if e.code != 416:
             raise
         os.unlink(part)
-        return download(url, dest)
-    with r, open(part, "ab" if have and r.status == 206 else "wb") as out:
-        shutil.copyfileobj(r, out, 1024 * 1024)
+        return download(url, dest, report)
+    done = have if have and r.status == 206 else 0
+    length = r.headers.get("Content-Length")
+    size = done + int(length) if length else 0
+    with r, open(part, "ab" if done else "wb") as out:
+        for block in iter(lambda: r.read(1024 * 1024), b""):
+            out.write(block)
+            done += len(block)
+            report("download", done, size)
     os.replace(part, dest)
 
 
@@ -156,6 +162,55 @@ def check_image(path):
     if info.get("format") != "qcow2" or info.get("backing-filename") or \
             (info.get("format-specific", {}).get("data", {}) or {}).get("data-file"):
         raise AgentError("image must be a standalone qcow2 file")
+
+
+# ---------------------------------------------------------------- progress
+class Progress:
+    """Kept in a file so the agent can show a sync run by another process (the daily timer, the CLI)."""
+
+    def __init__(self, cfg, keys):
+        self.path = os.path.join(cfg["image_dir"], "progress.json")
+        self.state = {"keys": list(keys), "total": len(keys), "done": 0, "results": {}, "current": None}
+        self.saved = 0.0
+        self.save()
+
+    def save(self):
+        write_atomic(self.path, json.dumps(self.state))
+        self.saved = time.monotonic()
+
+    def start(self, key):
+        self.state["current"] = {"key": key, "stage": "check", "bytes": 0, "size": 0}
+        self.save()
+
+    def report(self, stage, done=0, size=0):
+        cur = self.state["current"]
+        changed = cur["stage"] != stage
+        cur.update(stage=stage, bytes=done, size=size)
+        if changed or time.monotonic() - self.saved >= 1:
+            self.save()
+
+    def finish(self, key, result):
+        self.state["results"][key] = result
+        self.state.update(done=self.state["done"] + 1, current=None)
+        self.save()
+
+
+def sync_status(cfg):
+    """{"running": bool, "total", "done", "current", "results"} of the sync in progress or the last one."""
+    try:
+        with open(os.path.join(cfg["image_dir"], "progress.json")) as h:
+            state = json.load(h)
+    except (OSError, ValueError):
+        state = {"keys": [], "total": 0, "done": 0, "current": None, "results": {}}
+    state["running"] = False
+    try:
+        with open(os.path.join(cfg["image_dir"], ".sync.lock")) as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)   # released again when the file closes
+    except BlockingIOError:
+        state["running"] = True
+    except OSError:
+        pass
+    return state
 
 
 # ---------------------------------------------------------------- catalog
@@ -182,7 +237,7 @@ def lookup(cfg, key):
     return entry
 
 
-def sync_one(cfg, distro, v):
+def sync_one(cfg, distro, v, report=lambda *a: None):
     s = source(distro, v)
     sums = fetch(s["base"] + s["sums"])
     if s["sig"]:
@@ -190,8 +245,11 @@ def sync_one(cfg, distro, v):
     want = parse_checksum(sums.decode(), s["file"], s["algo"])
     key = f"{distro}-{v}"
     path = os.path.join(cfg["image_dir"], f"{key}-{want[:16]}.qcow2")
+    report("verify")
     if not (os.path.exists(path) and digest(path, s["algo"]) == want):
-        download(s["base"] + s["file"], path)
+        report("download")
+        download(s["base"] + s["file"], path, report)
+        report("verify")
         if digest(path, s["algo"]) != want:
             os.unlink(path)
             raise AgentError(f"{key}: checksum mismatch, download discarded")
@@ -213,17 +271,18 @@ def sync(cfg, only=None, log=print):
     results = {}
     with open(os.path.join(cfg["image_dir"], ".sync.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        for distro in SLUG:
-            for v in supported_releases(distro):
-                key = f"{distro}-{v}"
-                if only and key not in only:
-                    continue
-                try:
-                    sync_one(cfg, distro, v)
-                    results[key] = "ok"
-                except (AgentError, OSError, ValueError) as e:
-                    results[key] = str(e)[:300]
-                log(f"{key}: {results[key]}")
+        wanted = [(d, v) for d in SLUG for v in supported_releases(d) if not only or f"{d}-{v}" in only]
+        progress = Progress(cfg, [f"{d}-{v}" for d, v in wanted])
+        for distro, v in wanted:
+            key = f"{distro}-{v}"
+            progress.start(key)
+            try:
+                sync_one(cfg, distro, v, progress.report)
+                results[key] = "ok"
+            except (AgentError, OSError, ValueError) as e:
+                results[key] = str(e)[:300]
+            progress.finish(key, results[key])
+            log(f"{key}: {results[key]}")
     return results
 
 

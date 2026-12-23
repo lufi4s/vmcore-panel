@@ -52,15 +52,21 @@ class Agent:
         threading.Thread(target=work, daemon=True).start()
         return self.sync_state
 
+    def sync_status(self):
+        state = images.sync_status(self.cfg)
+        state["running"] = state["running"] or self.sync_state["running"]
+        return state
+
     def route(self, method, path, body):
         hv = self.hv
         if (method, path) == ("GET", "/v1/health"):
             return hv.health()
         if (method, path) == ("GET", "/v1/images"):
             cat = {k: {x: v[x] for x in v if x != "path"} for k, v in images.catalog(self.cfg).items()}
-            return {"images": cat, "sync": self.sync_state}
+            return {"images": cat, "sync": self.sync_status()}
         if (method, path) == ("POST", "/v1/images/sync"):
-            return self.sync_images(body.get("only"))
+            self.sync_images(body.get("only"))
+            return self.sync_status()
         if (method, path) == ("GET", "/v1/stats"):
             return hv.stats()
         m = re.fullmatch(r"/v1/vms/([0-9a-f]{32})(?:/(power|password|seal|firewall|snapshots|backups))?"

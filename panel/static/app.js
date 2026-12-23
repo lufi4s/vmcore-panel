@@ -112,12 +112,51 @@ P.dashboard = async () => {
   });
 };
 
+const osName = k => { const [d, v] = k.split('-');
+  return `${{ubuntu: 'Ubuntu', debian: 'Debian', almalinux: 'AlmaLinux', rocky: 'Rocky Linux'}[d] || d} ${v}`; };
+function syncView(s) {
+  const c = s.current, pct = c && c.size ? Math.floor(c.bytes * 100 / c.size) : null;
+  const failed = Object.entries(s.results || {}).filter(([, r]) => r !== 'ok');
+  let html = '';
+  if (s.running && c) html = `<p>Image ${s.done + 1} of ${s.total}: <b>${esc(c.key)}</b> - ${c.stage === 'download'
+    ? `downloading ${bytes(c.bytes)}${c.size ? ' of ' + bytes(c.size) + ' (' + pct + '%)' : ''}` : c.stage === 'verify' ? 'verifying checksum' : 'checking signature'}</p>
+    <div class="bar"><i style="width:${c.stage === 'download' ? pct || 0 : 100}%"></i></div>`;
+  else if (s.running) html = '<p>Starting...</p>';
+  else html = `<p>Finished: ${Object.keys(s.results || {}).length - failed.length} of ${s.total || 0} images ready.</p>`;
+  if (s.running && s.total) html += `<p class="mut">Total: ${s.done} of ${s.total} images done</p><div class="bar"><i style="width:${Math.floor(s.done * 100 / s.total)}%"></i></div>`;
+  if (!(s.keys || []).length) return html + failed.map(([k, r]) => `<p style="color:var(--err)">${esc(k)}: ${esc(r)}</p>`).join('');
+  return html + `<table><tr><th>OS image (${s.total} total)</th><th>Status</th></tr>${s.keys.map(k => {
+    const r = (s.results || {})[k];
+    const status = r === 'ok' ? 'Ready' : r ? `<span style="color:var(--err)">Failed: ${esc(r)}</span>`
+      : s.running && c && c.key === k ? (c.stage === 'download' ? 'Downloading' + (pct === null ? '' : ' ' + pct + '%') : 'Checking')
+      : s.running ? '<span class="mut">Waiting</span>' : '<span class="mut">Not done</span>';
+    return `<tr><td>${esc(osName(k))}</td><td>${status}</td></tr>`;
+  }).join('')}</table>`;
+}
+// keeps the progress cards of busy nodes fresh; a node that was never busy gets no card
+async function watchSync(ns, started) {
+  clearTimeout(timer);
+  let busy = false;
+  for (const n of ns) {
+    let s;
+    try { s = await api(`/nodes/${n.id}/image-status`); } catch (e) { busy = busy || !!$(`#sync-${n.id} .card`); continue; }
+    const el = $(`#sync-${n.id}`);
+    if (!el) return;                       // the user left the page
+    if (s.running || el.firstChild || n.id == started)
+      el.innerHTML = `<div class="card"><h3 style="margin-top:0">OS images on ${esc(n.name)}</h3>${syncView(s)}</div>`;
+    busy = busy || s.running;
+  }
+  clearTimeout(timer);
+  if (busy) timer = setTimeout(() => watchSync(ns), 2000);
+}
+
 P.nodes = async () => {
   const ns = await api('/nodes');
-  main(title('Nodes', btn('add', 'Add node', '', 'pri')) + table(['Name', 'Agent', 'Bridge', 'Enabled', ''],
+  main(title('Nodes', btn('add', 'Add node', '', 'pri')) + ns.map(n => `<div id="sync-${n.id}"></div>`).join('') + table(['Name', 'Agent', 'Bridge', 'Enabled', ''],
     ns.map(n => `<tr><td>${esc(n.name)}</td><td class="mono">${esc(n.url)}</td><td>${esc(n.bridge)}</td><td>${n.enabled ? 'yes' : 'no'}</td>
     <td class="row">${btn('health', 'Health', n.id)}${btn('sync', 'Fetch OS images', n.id)}${btn('tog', n.enabled ? 'Disable' : 'Enable', n.id)}${btn('del', 'Delete', n.id, 'sm danger')}</td></tr>`).join(''), 'No nodes.') +
     `<p class="mut">On a new node run <span class="mono">install.sh --node-only</span>; it prints the URL, key and certificate fingerprint to enter here.</p>`);
+  watchSync(ns);
   clicks(async (a, id) => {
     if (a === 'add') form('Add node', [{name:'name',label:'Name',req:1},{name:'url',label:'Agent URL',req:1,ph:'https://192.0.2.10:8765'},
       {name:'key',label:'Agent key',type:'password',req:1},{name:'fingerprint',label:'Certificate SHA-256 fingerprint',req:1},
@@ -125,7 +164,7 @@ P.nodes = async () => {
       {name:'disk_reserve_gb',label:'Disk reserve (GB)',value:'20'},{name:'verify_mode',label:'Guest verification',type:'select',options:[['tcp','Require SSH/RDP to answer'],['none','Skip (shown as unverified)']]}],
       async d => { await api('/nodes', 'POST', d); closeModal(); P.nodes(); }, 'Add');
     if (a === 'health') { const h = await api(`/nodes/${id}/health`); secretBox('Node health', [`KVM: ${h.kvm ? 'available' : 'NOT AVAILABLE'}`, `libvirt: ${h.libvirt ? 'ok' : 'FAILED'}`, `CPUs: ${h.cpus}`, `Memory: ${bytes(h.mem_total)}`, `Disk free: ${bytes(h.disk_free)}`, `Bridges: ${h.bridges.join(', ')}`, `VLAN support: ${h.vlan ? 'yes' : 'no parent interface configured'}`]); }
-    if (a === 'sync') { const r = await api(`/nodes/${id}/sync-images`, 'POST'); toast(r.running ? 'Image download started on the node; it can take several minutes.' : 'Image list refreshed'); }
+    if (a === 'sync') { const r = await api(`/nodes/${id}/sync-images`, 'POST'); toast(r.running ? 'Image download started on the node; it can take several minutes.' : 'Image list refreshed'); await watchSync(ns, id); }
     if (a === 'tog') { await api(`/nodes/${id}`, 'PUT', {enabled: !ns.find(n => n.id == id).enabled}); P.nodes(); }
     if (a === 'del' && confirm('Delete node?')) { await api(`/nodes/${id}`, 'DELETE'); P.nodes(); }
   });
