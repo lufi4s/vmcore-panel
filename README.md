@@ -72,3 +72,5 @@ machine. The panel's VM backups live on the same host as the VMs and do not prot
 - Exceeding the monthly traffic limit throttles the VM to 1 Mbps until the next calendar month.
 - One panel process only (SQLite, in-memory console tokens).
 - Not included: billing, live migration, floating IPs, routed IPv6 prefixes per VM, two-factor login.
+
+The web interface lives in `ui/` (React + Astryx); see `ui/README.md`.

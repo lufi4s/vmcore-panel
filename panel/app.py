@@ -106,7 +106,7 @@ def _agent_err(e):
 def _404(_):
     if request.path.startswith("/api/"):
         return jsonify(error="not found"), 404
-    return send_from_directory(app.static_folder, "index.html")
+    return send_from_directory(app.static_folder, "app/index.html")
 
 
 @app.after_request
@@ -261,7 +261,7 @@ def me_json(u):
 
 
 @app.get("/")
-def index(): return send_from_directory(app.static_folder, "index.html")
+def index(): return send_from_directory(app.static_folder, "app/index.html")
 
 
 @app.get("/console/<int:vid>")

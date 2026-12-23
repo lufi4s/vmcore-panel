@@ -35,79 +35,88 @@ with sync_playwright() as p:
 
     def login(pg, email, pw):
         pg.goto(URL)
-        pg.fill("#lf [name=email]", email)
-        pg.fill("#lf [name=password]", pw)
-        pg.click("#lf button")
-        pg.wait_for_selector("#nav h1")
+        pg.get_by_label("Email").fill(email)
+        pg.get_by_label("Password").fill(pw)
+        pg.get_by_role("button", name="Sign in").click()
+        pg.get_by_role("link", name="Account").first.wait_for()
+
+    def heading(pg, text):
+        pg.get_by_role("heading", level=1, name=text).wait_for()
+
+    def delete_row(pg, text):
+        row = pg.get_by_role("row", name=text)
+        row.get_by_role("button", name="Delete").click()
+        pg.get_by_role("alertdialog").get_by_role("button", name="Delete").click()
+        row.wait_for(state="detached")
 
     login(page, CRED["Admin"], CRED["Password"])
-    for route, heading in (("dashboard", "Dashboard"), ("vms", "Virtual machines"), ("users", "Users"), ("plans", "Plans"),
-                           ("ippools", "IP pools"), ("images", "OS templates"), ("nodes", "Nodes"),
-                           ("audit", "Audit log"), ("account", "Account")):
+    for route, title in (("dashboard", "Dashboard"), ("vms", "Virtual machines"), ("users", "Users"), ("plans", "Plans"),
+                         ("ippools", "IP pools"), ("images", "OS templates"), ("nodes", "Nodes"), ("email", "Email"),
+                         ("audit", "Audit log"), ("account", "Account")):
         page.goto(f"{URL}/#/{route}")
-        page.wait_for_selector(f"#main h2:has-text('{heading}')")
+        heading(page, title)
         check(f"admin page: {route}", True)
     page.screenshot(path=f"{SHOTS}/admin-account.png")
     page.goto(f"{URL}/#/plans")
-    page.click("text=Create plan")
-    for k, v in (("name", TAG), ("cores", "1"), ("ram", "1024"), ("disk", "10")):
-        page.fill(f"#mbox [name={k}]", v)
-    page.click("#mbox button.pri")
-    page.wait_for_selector(f"#main td:has-text('{TAG}')")
+    page.get_by_role("button", name="Create plan").click()
+    box = page.get_by_role("dialog")
+    for label, value in (("Name", TAG), ("vCPU cores", "1"), ("RAM (MB)", "1024"), ("Disk (GB)", "10")):
+        box.get_by_label(label).fill(value)
+    box.get_by_role("button", name="Create").click()
+    page.get_by_role("cell", name=TAG).wait_for()
     check("create a plan through the form", True)
     page.goto(f"{URL}/#/users")
-    page.click("text=Add user")
-    page.fill("#mbox [name=email]", f"{TAG}@example.invalid")
-    page.fill("#mbox [name=password]", "UiTest-Passw0rd!")
-    page.click("#mbox button.pri")
-    page.wait_for_selector("#mbox :has-text('User created')")
-    page.click("#mbox button.pri")
+    page.get_by_role("button", name="Add user").click()
+    box = page.get_by_role("dialog")
+    box.get_by_label("Email").fill(f"{TAG}@example.invalid")
+    box.get_by_label("Password (blank = generate)").fill("UiTest-Passw0rd!")
+    box.get_by_role("button", name="Create").click()
+    page.get_by_text("User created").wait_for()
+    page.get_by_role("button", name="Done").click()
     check("create a customer through the form", True)
 
     cust = browser.new_context(ignore_https_errors=True, viewport={"width": 1400, "height": 900}).new_page()
     cust.on("pageerror", lambda e: errors.append(str(e)))
     login(cust, f"{TAG}@example.invalid", "UiTest-Passw0rd!")
-    cust.click("text=New server")
-    cust.wait_for_selector("#mbox [name=image]")
-    options = cust.locator("#mbox [name=image] option").all_inner_texts()
-    plans = cust.locator("#mbox [name=plan_id] option").all_inner_texts()
+    cust.get_by_role("button", name="New server").click()
+    box = cust.get_by_role("dialog")
+    box.get_by_role("combobox", name="Operating system and version").click()
+    options = cust.get_by_role("option").all_inner_texts()
+    cust.keyboard.press("Escape")
+    box.get_by_role("combobox", name="Plan").click()
+    plans = cust.get_by_role("option").all_inner_texts()
+    cust.keyboard.press("Escape")
     check("customer order form offers OS versions, plans, hostname, password",
           "Debian 13" in options and "AlmaLinux 9" in options and any(TAG in x for x in plans)
-          and cust.locator("#mbox [name=name]").count() == 1 and cust.locator("#mbox [name=password]").count() == 1,
+          and box.get_by_label("Hostname").count() == 1 and box.get_by_label("Root / Administrator password").count() == 1,
           (options, plans))
     cust.screenshot(path=f"{SHOTS}/customer-order.png")
-    check("customer menu has no admin pages", "Nodes" not in cust.locator("#nav").inner_text())
+    check("customer menu has no admin pages", cust.get_by_role("link", name="Nodes").count() == 0)
 
     page.goto(f"{URL}/#/vms")
-    page.wait_for_selector("#main h2:has-text('Virtual machines')")
-    if page.locator("#main a:has-text('Manage')").count():
-        page.locator("#main a:has-text('Manage')").first.click()
-        page.wait_for_selector("#main h3:has-text('Power and access')")
+    heading(page, "Virtual machines")
+    page.wait_for_timeout(3000)
+    manage = page.get_by_role("link", name="Manage")
+    if manage.count():
+        manage.first.click()
+        page.get_by_role("heading", name="Power and access").wait_for()
         page.screenshot(path=f"{SHOTS}/vm-detail.png", full_page=True)
         check("server page renders", True)
-        vid = page.url.rsplit("/", 1)[1]
-        if page.locator("button[data-a=con]").is_enabled():
+        button = page.get_by_role("button", name="Open console")
+        if button.is_enabled():
             with ctx.expect_page() as opened:
-                page.click("button[data-a=con]")
+                button.click()
             con = opened.value
-        else:  # console is allowed while booting even though the button row is not enabled yet
-            tok = page.evaluate(f"api('/vms/{vid}/console','POST')")
-            page.evaluate("t => sessionStorage.setItem('con', JSON.stringify(t))", tok)
-            con = page
-            con.goto(f"{URL}/console/{vid}")
-        con.wait_for_selector("#s:not(:has-text('Connecting'))")  # CSP forbids wait_for_function
-        con.wait_for_timeout(8000)
-        status = con.inner_text("#s")
-        check("noVNC console connects in the browser", status == "Connected" and con.locator("#v canvas").count() == 1, status)
-        con.screenshot(path=f"{SHOTS}/console.png")
+            con.wait_for_selector("#s:not(:has-text('Connecting'))")  # CSP forbids wait_for_function
+            con.wait_for_timeout(8000)
+            status = con.inner_text("#s")
+            check("noVNC console connects in the browser", status == "Connected" and con.locator("#v canvas").count() == 1, status)
+            con.screenshot(path=f"{SHOTS}/console.png")
 
     page.goto(f"{URL}/#/plans")
-    page.wait_for_selector(f"tr:has-text('{TAG}')")
-    page.locator(f"tr:has-text('{TAG}') button:has-text('Delete')").click()
+    delete_row(page, TAG)
     page.goto(f"{URL}/#/users")
-    page.wait_for_selector(f"tr:has-text('{TAG}')")
-    page.locator(f"tr:has-text('{TAG}') button:has-text('Delete')").click()
-    page.wait_for_timeout(3000)
+    delete_row(page, TAG)
     check("no JavaScript or CSP errors in the browser console", not errors, errors)
     browser.close()
 sys.exit(1 if fails else 0)

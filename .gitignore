@@ -5,3 +5,4 @@ __pycache__/
 .enc_key
 evidence-*.json
 .env
+ui/node_modules/
