@@ -12,12 +12,12 @@ MAC spoofing drop, tenant ARP takeover, customer firewall, tenant separation, us
 online backup and restore, stop/start, suspend, killed-QEMU recovery, service restart, password reset (guest agent),
 plan change, rebuild, delete, no password in logs. The test removed its own VMs, users and addresses.
 
-Not covered by it: a public IP, IPv6 spoofing, VLAN, Windows, a second node, host reboot, email.
+Not covered by it: a public IP, IPv6 spoofing, VLAN, Windows, a second node, host reboot (checked by hand below), email.
 
 Public bridge, checked by hand afterwards on the same host: the host address moved onto `br0` with a timed
 rollback; a Debian 13 VM got a public IPv4, answered ping and SSH from outside, reached the gateway, the internet
-and DNS, and a ping from a second (not assigned) address got no reply while the assigned one still did. Host
-reboot with `br0` is not tested. When systemd runs the rollback script from `/root` it must be called through
+and DNS, and a ping from a second (not assigned) address got no reply while the assigned one still did. After
+a host reboot `br0`, the panel, the running VM, its public address and the isolation rules all came back. When systemd runs the rollback script from `/root` it must be called through
 `/bin/sh`; SELinux refuses to execute it directly.
 
 ## Test hosts
